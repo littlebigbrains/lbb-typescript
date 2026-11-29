@@ -173,3 +173,158 @@ test("a test's answers save as its one dataset by its source", async () => {
     source: { kind: "test", id: "wtest_1791967648726a1b2c3d4e5f6" },
   });
 });
+
+const BOXES = {
+  ...DATASET,
+  kind: "boxes",
+  storage: "graph",
+  install: { properties: {}, labels: ["door"] },
+  item_count: 3,
+};
+
+const IMAGE = (name: string) => ({
+  name,
+  file: "a".repeat(64),
+  width: 100,
+  height: 80,
+  boxes: [{ label: "door", box: [1, 2, 11, 12], by: "key:k1" }],
+  values: [],
+  leave_out: [],
+});
+
+test("a boxes dataset reads by page and item by item, with its history", async () => {
+  const { client: lbb, seen } = client([
+    { body: { ...BOXES, items: [IMAGE("a"), IMAGE("b")], next_cursor: "1:x" } },
+    { body: { ...BOXES, items: [IMAGE("c")] } },
+    {
+      body: {
+        object: "dataset_item",
+        dataset: BOXES.id,
+        item: IMAGE("a"),
+        commit_seq: 41,
+      },
+    },
+    {
+      body: {
+        object: "dataset_item",
+        dataset: BOXES.id,
+        item: IMAGE("a"),
+        commit_seq: 12,
+      },
+    },
+  ]);
+  const page = await lbb.evals.datasets.get(BOXES.id, {
+    limit: 2,
+    cursor: "0:y",
+  });
+  assert.equal(page.next_cursor, "1:x");
+  assert.equal(seen[0].path, "/v1/evals/datasets/get");
+  assert.equal(seen[0].query.get("id"), BOXES.id);
+  assert.equal(seen[0].query.get("limit"), "2");
+  assert.equal(seen[0].query.get("cursor"), "0:y");
+  await lbb.evals.datasets.get(BOXES.id);
+  // The generator follows `next_cursor` to the last page.
+  const names: string[] = [];
+  const { client: all, seen: pages } = client([
+    { body: { ...BOXES, items: [IMAGE("a"), IMAGE("b")], next_cursor: "1:x" } },
+    { body: { ...BOXES, items: [IMAGE("c")] } },
+  ]);
+  for await (const item of all.evals.datasets.allItems(BOXES.id, {
+    limit: 2,
+  }))
+    names.push(item.name);
+  assert.deepEqual(names, ["a", "b", "c"]);
+  assert.equal(pages.length, 2);
+  assert.equal(pages[0].query.get("cursor"), null);
+  assert.equal(pages[1].query.get("cursor"), "1:x");
+  assert.equal(pages[1].query.get("limit"), "2");
+  // One item, by name or by file, now or as an earlier save left it.
+  const named = await lbb.evals.datasets.item(BOXES.id, { name: "a" });
+  assert.equal(named.commit_seq, 41);
+  const earlier = await lbb.evals.datasets.item(
+    BOXES.id,
+    { file: "a".repeat(64) },
+    { asOfCommitSeq: 12 },
+  );
+  assert.equal(earlier.commit_seq, 12);
+  const last = seen.slice(-2);
+  assert.equal(last[0].path, "/v1/evals/datasets/item");
+  assert.equal(last[0].query.get("name"), "a");
+  assert.equal(last[0].query.get("file"), null);
+  assert.equal(last[1].query.get("file"), "a".repeat(64));
+  assert.equal(last[1].query.get("as_of_commit_seq"), "12");
+});
+
+test("the files of a dataset and the datasets of a file", async () => {
+  const sha = "a".repeat(64);
+  const entry = {
+    sha256: sha,
+    dataset: BOXES.id,
+    name: "sinks",
+    item: "a",
+    status: "done",
+    boxes: 1,
+    ignore: 0,
+  };
+  const { client: lbb, seen } = client([
+    { body: { files: [{ sha256: sha, name: "a.png" }], datasets: [entry] } },
+    { body: { object: "list", data: [entry] } },
+  ]);
+  const listed = await lbb.files.list({ dataset: BOXES.id, limit: 10 });
+  assert.equal(listed.datasets?.[0].item, "a");
+  assert.equal(seen[0].path, "/v1/files");
+  assert.equal(seen[0].query.get("dataset"), BOXES.id);
+  assert.equal(seen[0].query.get("limit"), "10");
+  const of = await lbb.files.datasets(sha);
+  assert.equal(of.data[0].boxes, 1);
+  assert.equal(seen[1].path, "/v1/files/datasets");
+  assert.equal(seen[1].query.get("sha256"), sha);
+});
+
+test("the labels of a boxes dataset are set with one write, with a rename only when it has one", async () => {
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        ...BOXES,
+        install: { properties: {}, labels: ["portal", "window"] },
+      },
+    },
+    { body: { ...BOXES, install: { properties: {}, labels: ["door"] } } },
+    {
+      status: 409,
+      body: {
+        error: {
+          type: "conflict_error",
+          code: "eval_dataset_label_in_use",
+          message: 'label "door" is used by 214 boxes on 37 images',
+        },
+      },
+    },
+  ]);
+  const renamed = await lbb.evals.datasets.setLabels(
+    BOXES.id,
+    ["portal", "window"],
+    { door: "portal" },
+  );
+  assert.deepEqual(renamed.install?.labels, ["portal", "window"]);
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.path, "/v1/evals/datasets/labels");
+  assert.equal(seen[0]?.query.get("id"), BOXES.id);
+  assert.deepEqual(seen[0]?.body, {
+    labels: ["portal", "window"],
+    rename: { door: "portal" },
+  });
+  assert.match(
+    seen[0]?.headers["idempotency-key"] ?? "",
+    /^eval-datasets\.labels:/,
+  );
+  await lbb.evals.datasets.setLabels(BOXES.id, ["door"], {});
+  assert.deepEqual(seen[1]?.body, { labels: ["door"] });
+  await assert.rejects(
+    () => lbb.evals.datasets.setLabels(BOXES.id, ["window"]),
+    (error: { status?: number; code?: string; message?: string }) =>
+      error.status === 409 &&
+      error.code === "eval_dataset_label_in_use" &&
+      /214 boxes on 37 images/.test(error.message ?? ""),
+  );
+});

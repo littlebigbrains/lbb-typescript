@@ -18,6 +18,10 @@ export type FileList = Schemas["FileList"];
 export type FileCounts = Schemas["FileCounts"];
 /** A fact whose evidence names a deleted file: its statement node and edge. */
 export type FileCitation = Schemas["FileCitation"];
+/** A file's place in a `boxes` dataset: the item's name, status and box count. */
+export type FileDatasetEntry = Schemas["FileDatasetEntry"];
+/** The datasets that hold one file (`files.datasets`). */
+export type FileDatasetList = Schemas["FileDatasetList"];
 
 /** The options of `files.get`. */
 export interface FileGetOptions extends CallOptions {
@@ -57,6 +61,13 @@ export interface FileListOptions extends CallOptions {
   parseStatus?: string;
   /** Only the files whose name contains this text, in any case. */
   name?: string;
+  /**
+   * Only the files of this `boxes` dataset (`ds_…`), in the order of its
+   * items. The answer's `datasets` holds each file's place in the dataset
+   * (the item's name, status and box count), in the same order as `files`.
+   * It takes no other filter.
+   */
+  dataset?: string;
 }
 
 /**
@@ -242,9 +253,12 @@ export class FilesNamespace {
    * the published generation for the page, and `as_of_commit_seq` names
    * the commit it read: a file uploaded, renamed or parsed since matches
    * once a generation holds the change.
+   *
+   * With `dataset`, the files of a `boxes` dataset in the order of its
+   * items, each with its place in the dataset (`datasets`).
    */
   list(options: FileListOptions = {}): Promise<Schemas["FileList"]> {
-    const { limit, after, parseStatus, name, ...opts } = options;
+    const { limit, after, parseStatus, name, dataset, ...opts } = options;
     if (
       limit !== undefined &&
       (!Number.isSafeInteger(limit) || limit < 1 || limit > FILE_LIST_LIMIT_MAX)
@@ -257,7 +271,21 @@ export class FilesNamespace {
         after: after || undefined,
         parse_status: parseStatus || undefined,
         name: name || undefined,
+        dataset: dataset || undefined,
       },
+    });
+  }
+
+  /**
+   * The `boxes` datasets that hold one file (`GET /v1/files/datasets`),
+   * newest dataset first, at most 100: for each, the item's name, its
+   * status and how many boxes and ignore regions it has. A dataset made
+   * before graph storage and not written since is not searched.
+   */
+  datasets(sha256: string, opts: CallOptions = {}): Promise<FileDatasetList> {
+    return this.client.request("GET", "/v1/files/datasets", {
+      ...opts,
+      query: { sha256: sha256Of(sha256) },
     });
   }
 

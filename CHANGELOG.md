@@ -4,6 +4,27 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+
+- `client.evals.datasets.setLabels(id, labels, rename?)` sets a `boxes` dataset's
+  labels: the full new ordered list, and `rename` (old to new). A label has an id that
+  does not change (`install.label_ids`), so a rename, a reorder or a new label is one
+  graph commit that rewrites no box, and no box experiment arm changes its scores. A
+  label in use cannot be removed (`409 eval_dataset_label_in_use`). The COCO export
+  numbers its categories by these ids, and an arm has `categories`.
+
+- `client.evals.experiments.boxes.verdict(id, {arm, item, n, verdict, fix})` gives
+  a verdict to one prediction of an arm; `verdicts(id, {arm, item, verdict, ...})`
+  and `allVerdicts(id)` read them, as of an earlier commit with `asOfCommitSeq`;
+  `predictions(id, arm, item)` lists an arm's predictions on one image with
+  their place `n`. A report's scores carry `right_below_threshold`.
+
+- A `boxes` dataset keeps its items in the graph. `client.evals.datasets.get(id,
+  {limit, cursor})` reads one page and `next_cursor`; `allItems(id)` reads every
+  item; `item(id, {name} | {file}, {asOfCommitSeq})` reads one item, as an
+  earlier save left it. `addItems` answers the items as sent and `commit_seq`.
+  `files.list({dataset})` lists a dataset's images with their item's status and
+  box count, and `files.datasets(sha256)` lists the datasets that hold a file.
+
 ## 0.36.0 (2026-11-29)
 
 - `client.evals.datasets.coco(id)` reads a `boxes` dataset in the COCO object
