@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+## 0.36.0 (2026-11-29)
+
 - `client.evals.datasets.coco(id)` reads a `boxes` dataset in the COCO object
   detection format (`GET /v1/evals/datasets/coco`). Read each image with
   `files.content(image.lbb_file)`.
