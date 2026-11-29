@@ -25,6 +25,8 @@ export type EvalDatasetExport = Schemas["EvalDatasetExport"];
 export type EvalCocoExport = Schemas["EvalCocoExport"];
 /** One page of datasets. */
 export type EvalDatasetList = Schemas["EvalDatasetList"];
+/** One item with its boxes, from `item`: `{ object: "dataset_item", dataset, item, commit_seq }`. */
+export type EvalDatasetItemRead = Schemas["EvalDatasetItemRead"];
 /** A deleted dataset: `{ id, object: "eval_dataset", deleted: true }`. */
 export type EvalDatasetDeleted = Schemas["EvalDatasetDeleted"];
 
@@ -36,7 +38,24 @@ export interface EvalDatasetListOptions extends CallOptions {
   cursor?: string;
 }
 
-/** `client.evals.datasets`: create, list, all, get, addItems, export and delete. */
+/** The page of {@link EvalDatasetsNamespace.get}. */
+export interface EvalDatasetGetOptions extends CallOptions {
+  /** Items of a page of a `boxes` dataset, 1 to 500; default 100. */
+  limit?: number;
+  /** The `next_cursor` of the previous page. */
+  cursor?: string;
+}
+
+/** How {@link EvalDatasetsNamespace.item} names an item: by its name or by its file's SHA-256. */
+export type EvalDatasetItemSelector = { name: string } | { file: string };
+
+/** `item` options: `asOfCommitSeq` reads a `boxes` dataset's item as an earlier save left it. */
+export interface EvalDatasetItemOptions extends CallOptions {
+  /** The graph commit to read at: the `commit_seq` of a save. */
+  asOfCommitSeq?: number;
+}
+
+/** `client.evals.datasets`: create, list, all, get, allItems, item, addItems, setLabels, export, coco and delete. */
 export class EvalDatasetsNamespace {
   constructor(private readonly client: LbbClient) {}
 
@@ -44,10 +63,12 @@ export class EvalDatasetsNamespace {
    * Create a dataset with its first `items`, or save a workflow test's
    * answers (`source: { kind: "test", id }`). A test has one dataset, which
    * the test names (`test.dataset`): saving the test again brings that
-   * dataset up to date and returns it with the same id. At most 500 items.
-   * The client sends an idempotency key (or yours), so a retry answers the
-   * same dataset; the same key with another body fails with
-   * `409 idempotency_conflict`.
+   * dataset up to date and returns it with the same id. At most 500 items of
+   * a `values` dataset; a `boxes` dataset keeps its items as graph facts on
+   * their files, with no limit on their number and at most 4,000 boxes on an
+   * image. The client sends an
+   * idempotency key (or yours), so a retry answers the same dataset; the
+   * same key with another body fails with `409 idempotency_conflict`.
    */
   create(
     request: EvalDatasetCreateRequest,
@@ -83,17 +104,62 @@ export class EvalDatasetsNamespace {
     } while (cursor);
   }
 
-  /** One dataset with its items. */
-  get(id: string, opts: CallOptions = {}): Promise<EvalDataset> {
+  /**
+   * One dataset with its items. A `boxes` dataset keeps its items in the
+   * graph (`storage: "graph"`): the answer is one page of them (`limit`,
+   * `cursor`) with `next_cursor`, the cursor of the next page. A `values`
+   * dataset answers every item.
+   */
+  get(id: string, options: EvalDatasetGetOptions = {}): Promise<EvalDataset> {
+    const { limit, cursor, ...opts } = options;
     return this.client.request("GET", "/v1/evals/datasets/get", {
       ...opts,
-      query: { id },
+      query: { id, limit, cursor },
+    });
+  }
+
+  /** Every item of a dataset, page after page. */
+  async *allItems(
+    id: string,
+    options: Omit<EvalDatasetGetOptions, "cursor"> = {},
+  ): AsyncGenerator<EvalDatasetItem> {
+    let cursor: string | undefined;
+    do {
+      const page = await this.get(id, { ...options, cursor });
+      yield* page.items ?? [];
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+  }
+
+  /**
+   * One item with its boxes, by `name` or by `file` (the SHA-256 of its
+   * image). With `asOfCommitSeq`, a `boxes` dataset in the graph answers the
+   * item as the save at that graph commit left it: the history of an image.
+   */
+  item(
+    id: string,
+    selector: EvalDatasetItemSelector,
+    options: EvalDatasetItemOptions = {},
+  ): Promise<EvalDatasetItemRead> {
+    const { asOfCommitSeq, ...opts } = options;
+    return this.client.request("GET", "/v1/evals/datasets/item", {
+      ...opts,
+      query: {
+        id,
+        name: "name" in selector ? selector.name : undefined,
+        file: "file" in selector ? selector.file : undefined,
+        as_of_commit_seq: asOfCommitSeq,
+      },
     });
   }
 
   /**
    * Add items (`POST /v1/evals/datasets/items`). An item with the name of
-   * an item the dataset has replaces it in its place. The client sends an
+   * an item the dataset has replaces it in its place. A `boxes` dataset
+   * saves each item as graph facts (saving one image is one commit that
+   * replaces that item's boxes and status), and the answer holds the items
+   * as sent and the graph commit (`commit_seq`). A dataset made before graph
+   * storage moves into the graph with its first write. The client sends an
    * idempotency key (or yours), so a retry is safe.
    */
   addItems(
@@ -107,6 +173,40 @@ export class EvalDatasetsNamespace {
         opts.idempotencyKey ??
         this.client.idempotencyKey("eval-datasets.items"),
       body: { id, items },
+    });
+  }
+
+  /**
+   * Set the labels of a `boxes` dataset (`POST /v1/evals/datasets/labels`):
+   * `labels` is the full new ordered list (the order is what the number keys
+   * pick; 1 to 64 distinct labels of 1 to 64 characters) and `rename` maps an
+   * old label to its new name. A label has an id that does not change
+   * (`install.label_ids`, in the order of `install.labels`): a rename, a
+   * reorder or a new label is one graph commit that rewrites no box, and the
+   * history keeps the old names. Each new name is in `labels` and no label
+   * has it yet, each old name is a label and is not in `labels`. A label of
+   * the dataset that is in neither is removed: that fails with
+   * `409 eval_dataset_label_in_use` (the message counts the boxes and images)
+   * while a box or an item uses it, and nothing is written. Box experiment
+   * arms keep what their files' labels meant when they were added, so no
+   * change of the labels changes a score. Change the labels of one dataset
+   * one request at a time. Answers the dataset's record, without its items.
+   * The client sends an idempotency key (or yours).
+   */
+  setLabels(
+    id: string,
+    labels: string[],
+    rename?: Record<string, string>,
+    opts: CallOptions = {},
+  ): Promise<EvalDataset> {
+    return this.client.request("POST", "/v1/evals/datasets/labels", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ??
+        this.client.idempotencyKey("eval-datasets.labels"),
+      query: { id },
+      body:
+        rename && Object.keys(rename).length ? { labels, rename } : { labels },
     });
   }
 

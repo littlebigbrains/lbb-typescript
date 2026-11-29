@@ -1467,7 +1467,7 @@ export interface paths {
         /** The graph's Evals datasets, newest first, without their items */
         get: operations["get_v1_evals_datasets"];
         put?: never;
-        /** Create an Evals dataset of kind `values`: a `name` and its first `items` (each a name, the input `text`, the `values` a correct run writes and the ones it must `leave_out`), with the `install` it is graded with. Or create it from a workflow test (`source: {kind: "test", id}`): the test's answers become the items. A test has one dataset, which the test names (`dataset`): a save of a test whose dataset exists brings that dataset up to date and answers it. At most 500 items and 8 MiB of items; a write's body is at most 1 MiB. Takes `Idempotency-Key`: the same key with the same body answers the same dataset, with another body 409 `idempotency_conflict` */
+        /** Create an Evals dataset of kind `values`: a `name` and its first `items` (each a name, the input `text`, the `values` a correct run writes and the ones it must `leave_out`), with the `install` it is graded with. Or create it from a workflow test (`source: {kind: "test", id}`): the test's answers become the items. A test has one dataset, which the test names (`dataset`): a save of a test whose dataset exists brings that dataset up to date and answers it. At most 500 items of a `values` dataset and 8 MiB of its items; a `boxes` dataset keeps its items as facts of the graph, on the files that hold the images, with no limit of items and at most 4,000 boxes on an image (answers `storage: graph` and the first page of its items). A write's body is at most 1 MiB. Takes `Idempotency-Key`: the same key with the same body answers the same dataset, with another body 409 `idempotency_conflict` */
         post: operations["post_v1_evals_datasets"];
         /** Delete an Evals dataset: its items (the graph's texts) are removed, and a list, a get and an export no longer find it (404). The next save of its test makes a new dataset. A delete repeated answers the same `{id, object, deleted: true}` */
         delete: operations["delete_v1_evals_datasets"];
@@ -1517,8 +1517,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One Evals dataset with its items, in the order they were added */
+        /** One Evals dataset with its items, in the order they were added. A `boxes` dataset keeps its items in the graph (`storage: graph`) and answers one page of them with `next_cursor`, the cursor of the next page; a `values` dataset, and a `boxes` dataset made before graph storage and not written since, answers every item */
         get: operations["get_v1_evals_datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/datasets/item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One item of an Evals dataset with its boxes, by `name` or by `file` (the SHA-256 of its image). For a `boxes` dataset in the graph, `as_of_commit_seq` reads the item as the save at that graph commit left it: the history of an image (400 for a dataset still in an object). 404 for no such item */
+        get: operations["get_v1_evals_datasets_item"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1536,8 +1553,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add items to an Evals dataset. An item with the name of an item the dataset has replaces it in its place. Takes `Idempotency-Key`: a repeat with the same body writes nothing again and answers the dataset as it stands; another body is 409 `idempotency_conflict` */
+        /** Add items to an Evals dataset. An item with the name of an item the dataset has replaces it in its place. A `boxes` dataset saves its items as graph facts on their files, one commit for each 200 items (a save of one image is one commit that replaces that item's boxes and status; two saves of different images never collide), and answers the items as sent with `commit_seq`; a dataset made before graph storage moves into the graph with its first write. Takes `Idempotency-Key`: a repeat with the same body writes nothing again and answers the dataset as it stands; another body is 409 `idempotency_conflict` */
         post: operations["post_v1_evals_datasets_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/datasets/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the labels of a `boxes` dataset: `labels` is the full new ordered list (the order is what the number keys pick: 1 to 64 distinct labels of 1 to 64 characters, no space at either end) and `rename` maps an old label to its new name. Each label has an id that does not change (`install.label_ids`, in the order of `install.labels`): a rename, a reorder or a new label is one graph commit that rewrites no box, and the history keeps the old names. A new label takes the next id, and the id of a removed label is not used again. Each new name is in `labels` and no label of the dataset has it, no two old labels share a new name, and each old name is a label of the dataset and is not in `labels` (400 `rename`). A label of the dataset that is in neither is removed: 409 `eval_dataset_label_in_use`, with the count, while a box, an ignore region or an item uses it, and nothing is written. Removing a label nothing uses is fine. A dataset made before graph storage moves into the graph first. Two changes of one dataset's labels at once are not supported (409 `conflict`). Stored predictions of box experiments are not rewritten and keep their meaning: an arm keeps what its file's labels meant when it was added (`categories`), so no change of the labels changes a score. Answers the dataset's record, without its items. Takes `Idempotency-Key`; the same request again answers the dataset */
+        post: operations["post_v1_evals_datasets_labels"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1556,6 +1590,94 @@ export interface paths {
         put?: never;
         /** Start an Evals experiment: B against A on the first `max_items` items of a dataset (at most 200, default 200). A is the workflow's configuration in use; `b` changes one part of it, the model of one use (`{model: {use, model}}`) or the settings revision (`{revision}`), not both (400 `experiment_arms_mixed`). Each arm runs as a workflow test on the items, writes nothing to the graph, and each item is graded against the dataset's labels. The estimate must fit `max_cost_usd` (default 5.00, at most 100) and the environment's monthly workflow budget (429 `workflow_budget_exceeded`). Experiments of a graph run one at a time. Takes `Idempotency-Key`: the same key with the same body answers the same experiment, with another body 409 `idempotency_conflict` */
         post: operations["post_v1_evals_experiments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/experiments/boxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The graph's box experiments, newest first, without their reports */
+        get: operations["get_v1_evals_experiments_boxes"];
+        put?: never;
+        /** Create a box experiment: one to 20 arms of uploaded predictions (COCO results or JSONL, a file of the graph named by its SHA-256) on the items of a dataset of kind `boxes`. LBB runs no model. The server scores every arm against the dataset's labels with the matching rule of score_det.py (one to one, IoU 0.3 or the prediction's centre inside the reference scaled 1.5, ignore regions) at the experiment's confidence threshold (`matching`, default 0.5). It refuses with 400 a file the graph does not have, a file that is not in its format or names no item, a dataset of another kind, and a name an earlier arm has. The answer has no report: read it with `…/boxes/get`. Takes `Idempotency-Key`: the same key with the same body answers the same experiment, with another body 409 `idempotency_conflict` */
+        post: operations["post_v1_evals_experiments_boxes"];
+        /** Delete a box experiment. Its predictions files stay in the graph's files. A get then answers 404. Takes `Idempotency-Key` */
+        delete: operations["delete_v1_evals_experiments_boxes"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/experiments/boxes/arms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an arm to a box experiment: a model's predictions, checked as a create checks them. An experiment holds at most 20 arms. An arm added again with the same name and content answers the experiment as it stands; the same name with other content is 400. Takes `Idempotency-Key` */
+        post: operations["post_v1_evals_experiments_boxes_arms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/experiments/boxes/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One box experiment with its report: per arm and label the precision, recall and F1 with the counts, the mean IoU and edge offsets of the matches, the error types, the best confidence threshold of a sweep (chosen on the scored items themselves), and each arm's F1 difference against the baseline arm with a paired bootstrap 95% interval over the images. The report is computed from the dataset's current labels and cached by their etag, so it follows a label change. Only items with status `done` (or none) count, and only the labels an item is labelled for */
+        get: operations["get_v1_evals_experiments_boxes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/experiments/boxes/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An arm's predictions on one image, in file order, each with its place `n`, label, box, confidence and the verdict stored for it. The predictions are read as the scorer reads them, whatever the item's status */
+        get: operations["get_v1_evals_experiments_boxes_predictions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/experiments/boxes/verdicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The verdicts people gave to the predictions of a box experiment's arms: `right` or `wrong`, with the prediction's label and box, who gave it (`by`) and when (`at`). Filter by `arm`, by `item` (its name or its file's SHA-256) and by `verdict`; a page holds at most 500, ordered stably, with `next_cursor`. `as_of_commit_seq` reads the verdicts as they were at that graph commit: the history of a verdict. An experiment on a dataset not yet in the graph has none */
+        get: operations["get_v1_evals_experiments_boxes_verdicts"];
+        put?: never;
+        /** Give a verdict to one prediction of an arm: `{arm, item, n, verdict}`, `n` the prediction's place among the arm's predictions for that image, from 0, in file order, after the ones the scorer drops (`GET …/boxes/predictions` lists them). One graph commit. `right` on a prediction at or above `matching.confidence` that matches no label box also adds its box to the item's labels in the same commit (`source: arm:<experiment id>/<arm>`, `label_change: added`), so the next report counts it. `fix` goes with `right`: `box` moves the label box the prediction overlaps best (of its label, IoU 0.1 or more) to the prediction's coordinates, `label` gives the best-overlapping label box of another label (one the prediction is eligible for) the prediction's label; the highest IoU wins and a tie goes to the first box (400 `fix` when there is none). A prediction below `matching.confidence` changes no label and takes no `fix`; the report counts a `right` on one as `right_below_threshold`. `wrong` stores only the verdict. A later verdict on the same prediction replaces the earlier; the same verdict again changes nothing (no `commit_seq`). A dataset made before graph storage moves into the graph first. Takes `Idempotency-Key` */
+        post: operations["post_v1_evals_experiments_boxes_verdicts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1793,7 +1915,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. 400 for an invalid `limit`, `after`, `parse_status` or `name` */
+        /** One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. With `dataset`, the files of a `boxes` dataset in the order of its items, each with its place in the dataset (`datasets`: the item's name, status and box count, in the same order as `files`); it takes no other filter. 400 for an invalid `limit`, `after`, `parse_status`, `name` or `dataset` */
         get: operations["get_v1_files"];
         put?: never;
         /** Upload a file: the raw request body is stored once under its SHA-256, and a `Document` entity (key `file:<sha256>`) is committed for it, with its `Content` (key `content:<sha256>`) and the edge `HAS_CONTENT`. `language` and `schema` are stored on the `Document` when given. A file holds at most 1 GiB by default (the server setting `LBB_FILES_MAX_BYTES`); a larger body is refused with 413 `file_too_large` before it is read. An empty body is an empty file. The same bytes under the same name change nothing. 409 `file_generated` for the bytes of a generated file (one a workflow run wrote, or a key kept from a sandbox): delete that file first, then upload the bytes as a source. 429 `file_reclaim_in_progress` while a reclaim pass deletes the same bytes of a deleted file (seconds). Under a `file_write` execution credential (a turn of the hosted agent type; LBB's hosted workers only) the upload writes a generated file, an output: `step` is required, the server sets `origin.workflow` and `origin.run` from the credential, the file expires after `retain_days` (default 31), and no `Document`, `Content` or content log entry is written. The type is text/plain, text/markdown or application/json, the extension must match, the body holds at most 1 MiB, and one message writes at most 5 files and 4 MiB (415 `file_output_type`, 400 `file_output_content`, 403 `file_output_limit`). A file that already exists is answered with `created: false` and a `collision` (`retry` or `existing`). A person or a stack key that sends `step` gets 400, and `retain_days` too unless the request is a keep. With `source_sandbox` and `source_path` (an environment key or a console session, while the sandbox feature is on, else 409 `sandbox_not_enabled`) the route keeps a file of a sandbox's `/workspace` as a generated file, an output: the body is empty, `origin.sandbox` names the sandbox, the file expires after `retain_days`, and no `Document` is written. The server reads the file from the guest in parts, refuses one over 1 MiB (413 `file_too_large`) and hashes it itself; the type follows the name as for any output (415 `file_output_type`, 400 `file_output_content`), and a sandbox keeps 5 files and 4 MiB (403 `file_output_limit`). A repeat under the same `Idempotency-Key` answers the same File (`created: false`, `collision: retry`), also when the workspace file has changed. A kept file is never evidence (`source_generated`). 404 `sandbox_not_found`, 404 `sandbox_file_not_found`, 400 `sandbox_path_invalid`, 409 `sandbox_not_running`, 409 `graph_epoch_changed`, 403 `sandbox_plan_unavailable` (a keep by a Free account) */
@@ -1832,6 +1954,23 @@ export interface paths {
         };
         /** The graph's files by parse status: a SPARQL count over the `Document` entities of the published generation, with the commit it holds (`as_of_commit_seq`). A file with no parse yet counts as `waiting` */
         get: operations["get_v1_files_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The `boxes` datasets that hold one file, newest dataset first, at most 100: for each, the item's name, its status (`todo`, `done`, `skipped`) and how many boxes and ignore regions it has. A dataset made before graph storage and not written since is not searched; a deleted dataset is left out. 400 for an invalid `sha256` */
+        get: operations["get_v1_files_datasets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9050,10 +9189,531 @@ export interface components {
          */
         EvalBox: {
             box: number[];
+            /**
+             * @description Who saved the box (`account:<id>`, `key:<id>`). The server sets it on
+             *     a write; a value in a request is ignored.
+             */
+            by?: string | null;
             /** @description One of the dataset's `install.labels`. */
             label: string;
+            /**
+             * @description Where the box came from: `person` (the default), or `arm:<experiment
+             *     id>/<arm name>` for a box accepted from a model's prediction. A
+             *     `graph` dataset keeps it with the box.
+             */
+            source?: string | null;
             /** @description The person who drew it was not sure. A scorer may leave it out. */
             uncertain?: boolean;
+        };
+        /** @description One arm: a model's predictions. */
+        EvalBoxArm: {
+            /** @description When the arm was added, RFC 3339. */
+            added: string;
+            /**
+             * @description What the file's labels meant when the arm was added: the file's label
+             *     token (a `coco_results` `category_id`, a JSONL label name) to the stable
+             *     id of the dataset's label. The report reads the arm through it, so a
+             *     rename, a reorder or a removal of a label never changes what the arm
+             *     means. An arm added before this field has none and is read with the
+             *     dataset's current labels.
+             */
+            categories?: {
+                [key: string]: number;
+            };
+            format: components["schemas"]["EvalBoxPredictionsFormat"];
+            /** @description The model and its checkpoint, free text. */
+            model?: string | null;
+            /** @description The arm's name, unique in the experiment. */
+            name: string;
+            /** @description The settings the predictions were made with, free text. */
+            params?: {
+                [key: string]: string;
+            };
+            /**
+             * @description The SHA-256 of the graph's file that holds the predictions
+             *     (`POST /v1/files`).
+             */
+            predictions: string;
+        };
+        /** @description How many predicted boxes the scorer read for an arm. */
+        EvalBoxArmInput: {
+            /**
+             * Format: int32
+             * @description Boxes read for the scored images.
+             */
+            boxes: number;
+            /**
+             * Format: int32
+             * @description Boxes left out: a label the dataset does not have, a box with no
+             *     area or a coordinate that is not a number, a box beyond the 5,000 most
+             *     confident of its image, and the boxes of images that are not scored.
+             */
+            ignored: number;
+            /**
+             * Format: int32
+             * @description Scored images the file has at least one row for.
+             */
+            images: number;
+            /**
+             * Format: int32
+             * @description Rows of the file that name an item (an image).
+             */
+            rows: number;
+            /** @description Predicted labels the dataset does not have, at most 20, sorted. */
+            unknown_labels?: string[];
+        };
+        /** @description One arm's report. */
+        EvalBoxArmReport: {
+            /** @description Why the arm has no figures: its file is gone or does not read now. */
+            error?: string | null;
+            input: components["schemas"]["EvalBoxArmInput"];
+            /** @description One entry per label of the dataset, in the order of `install.labels`. */
+            labels: components["schemas"]["EvalBoxScore"][];
+            name: string;
+            /** @description All labels together. */
+            total: components["schemas"]["EvalBoxScore"];
+        };
+        /** @description One arm of a request: a model's predictions. */
+        EvalBoxArmRequest: {
+            format: components["schemas"]["EvalBoxPredictionsFormat"];
+            /** @description The model and its checkpoint, free text, at most 200 characters. */
+            model?: string | null;
+            /** @description 1 to 100 characters, unique in the experiment. */
+            name: string;
+            /**
+             * @description The settings the predictions were made with: at most 50 entries, a
+             *     key of at most 100 characters and a value of at most 500.
+             */
+            params?: {
+                [key: string]: string;
+            };
+            /**
+             * @description The SHA-256 of a file of the graph that holds the predictions
+             *     (`POST /v1/files`): at most 64 MiB.
+             */
+            predictions: string;
+        };
+        /**
+         * @description The threshold of the sweep with the best F1, chosen on the scored items
+         *     themselves: the F1 is optimistic, and a threshold to use elsewhere
+         *     should be chosen on other items.
+         */
+        EvalBoxBest: {
+            /**
+             * @description Always `true`: the threshold was chosen on the items it is
+             *     reported for.
+             */
+            chosen_on_this_set: boolean;
+            /** Format: double */
+            confidence: number;
+            /** Format: double */
+            f1: number;
+            /** Format: int32 */
+            fn: number;
+            /** Format: int32 */
+            fp: number;
+            /** Format: double */
+            precision: number;
+            /** Format: double */
+            recall: number;
+            /** Format: int32 */
+            tp: number;
+        };
+        /**
+         * @description An arm's F1 minus the baseline arm's, over the scored images, with the
+         *     95% interval of a paired bootstrap that resamples the images
+         *     ([`EVAL_BOX_BOOTSTRAP_DRAWS`] draws, the fixed seed
+         *     [`EVAL_BOX_BOOTSTRAP_SEED`]).
+         */
+        EvalBoxDelta: {
+            /** Format: double */
+            ci_high: number;
+            /** Format: double */
+            ci_low: number;
+            /** Format: double */
+            f1: number;
+            /**
+             * @description `too_few` under 10 images, else `better` (the interval is above 0),
+             *     `worse` (below 0) or `same`.
+             */
+            outcome: components["schemas"]["ModelTrialOutcome"];
+        };
+        /**
+         * @description A box experiment. `get` returns it with its report; a list and the
+         *     writes leave the report out.
+         */
+        EvalBoxExperiment: {
+            /** @description The arms, in the order they were added. */
+            arms: components["schemas"]["EvalBoxArm"][];
+            /** @description When it was created, RFC 3339. */
+            created: string;
+            created_by?: string | null;
+            dataset: components["schemas"]["EvalExperimentDataset"];
+            /** @description `exp_` and an opaque suffix. */
+            id: string;
+            /** @description Always `boxes`: the kind of the dataset it runs on. */
+            kind: components["schemas"]["EvalDatasetKind"];
+            matching: components["schemas"]["EvalBoxMatching"];
+            name: string;
+            /** @description `eval_experiment`. */
+            object: string;
+            report?: null | components["schemas"]["EvalBoxReport"];
+        };
+        /**
+         * @description `POST /v1/evals/experiments/boxes`: a box experiment on a `boxes`
+         *     dataset, with its first arms.
+         */
+        EvalBoxExperimentCreateRequest: {
+            /** @description One to 20 arms. */
+            arms: components["schemas"]["EvalBoxArmRequest"][];
+            /** @description A dataset of kind `boxes` (`ds_…`). */
+            dataset: string;
+            matching?: null | components["schemas"]["EvalBoxMatchingRequest"];
+            /** @description At most 200 characters. Default: the dataset's name. */
+            name?: string | null;
+        };
+        /**
+         * @description `DELETE /v1/evals/experiments/boxes?id=`: the experiment was deleted.
+         *     Its predictions files stay in the graph's files.
+         */
+        EvalBoxExperimentDeleted: {
+            /** @description Always `true`. */
+            deleted: boolean;
+            id: string;
+            /** @description `eval_experiment`. */
+            object: string;
+        };
+        /**
+         * @description `GET /v1/evals/experiments/boxes`: the graph's box experiments, newest
+         *     first, without their reports.
+         */
+        EvalBoxExperimentList: {
+            data: components["schemas"]["EvalBoxExperiment"][];
+            has_more: boolean;
+            /** @description Pass as `cursor` for the next page; absent on the last page. */
+            next_cursor?: string | null;
+            /** @description `list`. */
+            object: string;
+        };
+        /**
+         * @description False positives of an arm, by cause (a reduced form of the TIDE
+         *     taxonomy). Their sum is `fp`, less the predictions an ignore region
+         *     dropped.
+         */
+        EvalBoxFalsePositives: {
+            /**
+             * Format: int32
+             * @description None of the above.
+             */
+            background: number;
+            /**
+             * Format: int32
+             * @description It matches a reference of another label.
+             */
+            class: number;
+            /**
+             * Format: int32
+             * @description The prediction overlaps a reference that another prediction matched.
+             */
+            duplicate: number;
+            /**
+             * Format: int32
+             * @description It overlaps a reference of its label (IoU 0.1 or more) but does not
+             *     match it.
+             */
+            localisation: number;
+        };
+        /**
+         * @description What a verdict write did to the item's labels.
+         * @enum {string}
+         */
+        EvalBoxLabelChange: "added" | "moved" | "relabelled";
+        /** @description The matching rule a box experiment scores with. */
+        EvalBoxMatching: {
+            /**
+             * Format: double
+             * @description A prediction also matches a reference whose box, scaled by this
+             *     factor, holds the prediction's centre. 0 turns the rule off. Default
+             *     1.5.
+             */
+            centre_scale: number;
+            /**
+             * Format: double
+             * @description Predictions below this confidence are not counted. Default 0.5.
+             */
+            confidence: number;
+            /**
+             * Format: double
+             * @description A prediction and a reference match at this IoU or more. Default 0.3.
+             */
+            iou: number;
+        };
+        /**
+         * @description The matching rule of a request: each field that is absent keeps its
+         *     default.
+         */
+        EvalBoxMatchingRequest: {
+            /**
+             * Format: double
+             * @description 0 to 10; 0 turns the centre rule off. Default 1.5.
+             */
+            centre_scale?: number | null;
+            /**
+             * Format: double
+             * @description 0 to 1. Default 0.5.
+             */
+            confidence?: number | null;
+            /**
+             * Format: double
+             * @description More than 0, at most 1. Default 0.3.
+             */
+            iou?: number | null;
+        };
+        /** @description Missed references of an arm, by cause. */
+        EvalBoxMisses: {
+            /**
+             * Format: int32
+             * @description A prediction of another label covers it.
+             */
+            class: number;
+            /**
+             * Format: int32
+             * @description A prediction of its label overlaps the reference (IoU 0.1 or more)
+             *     but does not match it.
+             */
+            localisation: number;
+            /**
+             * Format: int32
+             * @description A prediction of its label below the confidence threshold covers it.
+             */
+            low_confidence: number;
+            /**
+             * Format: int32
+             * @description None of the above.
+             */
+            missed: number;
+        };
+        /** @description One prediction of an arm on one image, with the verdict it has. */
+        EvalBoxPrediction: {
+            at?: string | null;
+            /** @description `[x0, y0, x1, y1]` in pixels. */
+            box: number[];
+            by?: string | null;
+            /**
+             * Format: double
+             * @description The model's confidence, 1 when the file has none.
+             */
+            conf: number;
+            label: string;
+            /**
+             * Format: int32
+             * @description The place among the arm's predictions for the image, from 0.
+             */
+            n: number;
+            verdict?: null | components["schemas"]["EvalBoxVerdictKind"];
+        };
+        /**
+         * @description `GET /v1/evals/experiments/boxes/predictions`: an arm's predictions on one
+         *     image, in file order.
+         */
+        EvalBoxPredictionList: {
+            arm: string;
+            data: components["schemas"]["EvalBoxPrediction"][];
+            /** @description The SHA-256 of the item's file. */
+            file: string;
+            /** @description The item's name. */
+            item: string;
+            /** @description `list`. */
+            object: string;
+        };
+        /**
+         * @description The format of a predictions file.
+         * @enum {string}
+         */
+        EvalBoxPredictionsFormat: "coco_results" | "jsonl";
+        /**
+         * @description The report of a box experiment: every arm scored against the dataset's
+         *     current labels.
+         */
+        EvalBoxReport: {
+            /** @description One entry per arm, in the order of the arms. */
+            arms: components["schemas"]["EvalBoxArmReport"][];
+            /**
+             * @description The arm the others are compared with: the one `baseline` of the read
+             *     names, else the first.
+             */
+            baseline: string;
+            /**
+             * Format: int32
+             * @description Scored images: the items with status `done`, or with none.
+             */
+            items: number;
+            /**
+             * @description What it was scored with: the etag of the dataset's items, `#` and the
+             *     scorer's version (`…#b1`).
+             */
+            labels_etag: string;
+        };
+        /**
+         * @description One arm's figures: of one label, or (`label` absent) of all labels
+         *     together, with the counts summed. The precision, recall, F1 and counts
+         *     are at the experiment's confidence threshold: `tp` is the matches, `fp`
+         *     the predictions counted that matched no reference, `fn` the references no
+         *     prediction matched.
+         */
+        EvalBoxScore: {
+            best?: null | components["schemas"]["EvalBoxBest"];
+            /** Format: double */
+            f1: number;
+            /** Format: int32 */
+            fn: number;
+            /** Format: int32 */
+            fp: number;
+            fp_types: components["schemas"]["EvalBoxFalsePositives"];
+            /**
+             * Format: int32
+             * @description Scored images the label counts on.
+             */
+            images: number;
+            /** @description The label; absent for the figures of all labels. */
+            label?: string | null;
+            /**
+             * Format: double
+             * @description The mean IoU of the matches; absent without a match.
+             */
+            mean_iou?: number | null;
+            miss_types: components["schemas"]["EvalBoxMisses"];
+            /**
+             * @description The mean signed offset of a matched box's edges from the reference's,
+             *     in pixels: `[x0, y0, x1, y1]`. A positive `x0` is a left edge too far
+             *     right. Absent without a match.
+             */
+            offsets?: number[] | null;
+            /** Format: double */
+            precision: number;
+            /** Format: double */
+            recall: number;
+            /**
+             * Format: int32
+             * @description Verdicts `right` on this arm's predictions below `matching.confidence`
+             *     (of the label; in `total`, of all labels). The F1 at the threshold does
+             *     not count them. Absent when there are none.
+             */
+            right_below_threshold?: number;
+            /** @description The sweep: the figures at each threshold of the grid. */
+            sweep?: components["schemas"]["EvalBoxSweepPoint"][];
+            /** Format: int32 */
+            tp: number;
+            vs_baseline?: null | components["schemas"]["EvalBoxDelta"];
+        };
+        /** @description The precision, recall and F1 at one confidence threshold of the sweep. */
+        EvalBoxSweepPoint: {
+            /** Format: double */
+            confidence: number;
+            /** Format: double */
+            f1: number;
+            /** Format: int32 */
+            fn: number;
+            /** Format: int32 */
+            fp: number;
+            /** Format: double */
+            precision: number;
+            /** Format: double */
+            recall: number;
+            /** Format: int32 */
+            tp: number;
+        };
+        /**
+         * @description One stored verdict: the prediction it is about is kept with it (its label
+         *     and box), so a verdict stays true when the arm's file is read again.
+         */
+        EvalBoxVerdict: {
+            arm: string;
+            /** @description When, RFC 3339. */
+            at: string;
+            /** @description `[x0, y0, x1, y1]` in pixels. */
+            box: number[];
+            /** @description Who gave the verdict (`account:<id>`, `key:<id>`, `token`). */
+            by: string;
+            /**
+             * Format: int64
+             * @description A write: the graph commit of the verdict, absent when it changed
+             *     nothing (the same verdict was stored already).
+             */
+            commit_seq?: number | null;
+            /**
+             * Format: double
+             * @description The model's confidence in the prediction.
+             */
+            conf: number;
+            /** @description The experiment's id. */
+            experiment: string;
+            /** @description The SHA-256 of the item's file. */
+            file: string;
+            /** @description The item's name in the dataset. */
+            item: string;
+            label: string;
+            label_change?: null | components["schemas"]["EvalBoxLabelChange"];
+            /**
+             * Format: int32
+             * @description The prediction's place, as in [`EvalBoxVerdictRequest::n`].
+             */
+            n: number;
+            verdict: components["schemas"]["EvalBoxVerdictKind"];
+        };
+        /**
+         * @description What a `right` verdict does to the label box the prediction overlaps best.
+         *     Each happens in the commit of the verdict, with `source:
+         *     arm:<experiment id>/<arm>`.
+         * @enum {string}
+         */
+        EvalBoxVerdictFix: "none" | "box" | "label";
+        /**
+         * @description What a person says of one prediction of an arm.
+         * @enum {string}
+         */
+        EvalBoxVerdictKind: "right" | "wrong";
+        /**
+         * @description `GET /v1/evals/experiments/boxes/verdicts`: the verdicts of an experiment,
+         *     by arm and item.
+         */
+        EvalBoxVerdictList: {
+            /**
+             * Format: int64
+             * @description The graph commit the page was read at.
+             */
+            as_of_commit_seq?: number | null;
+            data: components["schemas"]["EvalBoxVerdict"][];
+            has_more: boolean;
+            /** @description Pass as `cursor` for the next page; absent on the last page. */
+            next_cursor?: string | null;
+            /** @description `list`. */
+            object: string;
+        };
+        /**
+         * @description `POST /v1/evals/experiments/boxes/verdicts?id=`: a person's verdict on one
+         *     prediction of an arm. A later verdict on the same prediction replaces the
+         *     earlier; there is no delete.
+         */
+        EvalBoxVerdictRequest: {
+            /** @description The arm's name. */
+            arm: string;
+            fix?: null | components["schemas"]["EvalBoxVerdictFix"];
+            /**
+             * @description The item: its name in the dataset, or the SHA-256 of its file (64
+             *     lowercase hex characters).
+             */
+            item: string;
+            /**
+             * Format: int32
+             * @description The prediction's place among the arm's predictions for that image, in
+             *     file order, counted from 0, after the predictions the scorer drops (a
+             *     label the dataset does not have, a box with no area, the boxes past the
+             *     5,000 most confident of an image). `GET …/boxes/predictions` lists them
+             *     with their `n`.
+             */
+            n: number;
+            verdict: components["schemas"]["EvalBoxVerdictKind"];
         };
         /** @description One box. `bbox` is `[x, y, width, height]` in pixels, as COCO has it. */
         EvalCocoAnnotation: {
@@ -9077,7 +9737,10 @@ export interface components {
             /** @description The person who drew it was not sure. */
             lbb_uncertain?: boolean;
         };
-        /** @description One label: its id is its place in `install.labels`, from 1. */
+        /**
+         * @description One label: its id is the label's stable id (`install.label_ids`; the place
+         *     in `install.labels`, from 1, for a dataset that was never edited).
+         */
         EvalCocoCategory: {
             /** Format: int32 */
             id: number;
@@ -9133,18 +9796,35 @@ export interface components {
         EvalDataset: {
             /** @description What the dataset is, in sentences, as an answer key has it. */
             about?: string[];
+            /**
+             * Format: int64
+             * @description A `graph` dataset's write: the graph commit of the last save. Read the
+             *     items as of it (`GET …/item?as_of_commit_seq=`) to see this state
+             *     later, after another save replaced it.
+             */
+            commit_seq?: number | null;
             /** @description RFC 3339, UTC. */
             created: string;
             /** @description `ds_` and an opaque suffix. */
             id: string;
             install?: components["schemas"]["EvalDatasetInstall"];
             item_count: number;
-            /** @description The items, in the order they were added. A list leaves them out. */
+            /**
+             * @description The items, in the order they were added. A list leaves them out. A
+             *     get of a `graph` dataset returns one page (`limit`, `cursor`), and a
+             *     write returns the items it wrote.
+             */
             items?: components["schemas"]["EvalDatasetItem"][];
             kind: components["schemas"]["EvalDatasetKind"];
             name: string;
+            /**
+             * @description A `graph` dataset's get: pass as `cursor` for the next page of items;
+             *     absent on the last page.
+             */
+            next_cursor?: string | null;
             /** @description `eval_dataset`. */
             object: string;
+            storage?: null | components["schemas"]["EvalDatasetStorage"];
         };
         /**
          * @description `POST /v1/evals/datasets`: create a dataset with its first items, or
@@ -9197,6 +9877,15 @@ export interface components {
          */
         EvalDatasetInstall: {
             context?: string | null;
+            /**
+             * @description A `boxes` dataset's answer: the stable id of each label of `labels`, in
+             *     the same order. An id is given when the label is made (the position, for
+             *     the labels a dataset starts with), never changes and is never used
+             *     again: a rename or a reorder keeps it. The ids of the COCO export are
+             *     these. A request does not send them (a create ignores them); a dataset not yet in the graph has
+             *     none, and its labels have the ids 1, 2, … by position.
+             */
+            label_ids?: number[];
             /**
              * @description `boxes`: the labels a box may have, in the order the label page
              *     offers them (its keys 1 to 9 pick the first nine).
@@ -9255,6 +9944,23 @@ export interface components {
             width?: number | null;
         };
         /**
+         * @description `GET /v1/evals/datasets/item`: one item of a dataset with its boxes. For a
+         *     `graph` dataset it is the item at the head, or, with `as_of_commit_seq`,
+         *     as an earlier save left it.
+         */
+        EvalDatasetItemRead: {
+            /**
+             * Format: int64
+             * @description A `graph` dataset: the graph commit the item was read at.
+             */
+            commit_seq?: number | null;
+            /** @description The dataset's id. */
+            dataset: string;
+            item: components["schemas"]["EvalDatasetItem"];
+            /** @description `dataset_item`. */
+            object: string;
+        };
+        /**
          * @description `POST /v1/evals/datasets/items`: add items to the dataset `id`. An item
          *     with the name of an item the dataset has replaces it in its place.
          */
@@ -9267,6 +9973,25 @@ export interface components {
          * @enum {string}
          */
         EvalDatasetKind: "values" | "boxes";
+        /**
+         * @description `POST /v1/evals/datasets/labels?id=`: set the labels of a `boxes` dataset.
+         *     `labels` is the full new ordered list (the order is what the number keys
+         *     pick: 1 to 64 distinct labels of 1 to 64 characters, no space at either
+         *     end). `rename` maps an old label to its new name. A label has an id that
+         *     does not change (`install.label_ids`), so a rename, a reorder or a new label
+         *     is one graph commit that rewrites no box. Each new name is in `labels` and no
+         *     label of the dataset has it yet, no two old labels share a new name, and each
+         *     old name is a label of the dataset and is not in `labels`. A label of the
+         *     dataset that is in neither is removed, which needs that no box, ignore region
+         *     and item use it (409 `eval_dataset_label_in_use`).
+         */
+        EvalDatasetLabelsRequest: {
+            labels: string[];
+            /** @description Old label to new name. */
+            rename?: {
+                [key: string]: string;
+            };
+        };
         /**
          * @description `GET /v1/evals/datasets`: the graph's datasets, newest first, without
          *     their items.
@@ -9301,6 +10026,11 @@ export interface components {
          * @enum {string}
          */
         EvalDatasetSourceKind: "test" | "review" | "answer_key";
+        /**
+         * @description Where a dataset keeps its items.
+         * @enum {string}
+         */
+        EvalDatasetStorage: "object" | "graph";
         /**
          * @description One value of an item: a value a correct run writes, or, in `leave_out`,
          *     one it must not write.
@@ -10382,6 +11112,38 @@ export interface components {
              */
             files: number;
         };
+        /**
+         * @description A file's place in a `boxes` dataset of the graph: the item that names the
+         *     file, where labelling stands, and how many boxes and ignore regions it
+         *     has.
+         */
+        FileDatasetEntry: {
+            /**
+             * Format: int32
+             * @description Boxes the item holds, without its ignore regions.
+             */
+            boxes: number;
+            /** @description The dataset (`ds_…`). */
+            dataset: string;
+            /** Format: int32 */
+            ignore: number;
+            /** @description The item's name in the dataset. */
+            item: string;
+            /** @description The dataset's name. */
+            name: string;
+            /** @description The file's SHA-256. */
+            sha256: string;
+            status: components["schemas"]["EvalItemStatus"];
+        };
+        /**
+         * @description `GET /v1/files/datasets?sha256=`: the datasets a file is in, newest
+         *     dataset first, at most [`FILE_DATASETS_MAX`].
+         */
+        FileDatasetList: {
+            data: components["schemas"]["FileDatasetEntry"][];
+            /** @description `list`. */
+            object: string;
+        };
         /** @description `DELETE /v1/files`. */
         FileDeleteResponse: {
             deleted: boolean;
@@ -10414,6 +11176,12 @@ export interface components {
              *     publication (a filtered list is then empty).
              */
             as_of_commit_seq?: number | null;
+            /**
+             * @description With `dataset`: one entry per listed file, in the same order, with
+             *     the file's place in that dataset (its item's name, status and box
+             *     count). Absent in every other list.
+             */
+            datasets?: components["schemas"]["FileDatasetEntry"][];
             files: components["schemas"]["FileRecord"][];
             /**
              * @description The cursor of the next page: pass it as `after`. Absent when the list
@@ -41680,6 +42448,10 @@ export interface operations {
                 stack?: string;
                 /** @description the dataset's id */
                 id?: string;
+                /** @description items of a page of a `boxes` dataset, 1 to 500; default 100 */
+                limit?: string;
+                /** @description the `next_cursor` of the previous page */
+                cursor?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -41701,6 +42473,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalDataset"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_datasets_item: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the dataset's id */
+                id?: string;
+                /** @description the item's name */
+                name?: string;
+                /** @description the SHA-256 of the item's image, instead of its name */
+                file?: string;
+                /** @description the graph commit to read the item at (the `commit_seq` of a save) */
+                as_of_commit_seq?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDatasetItemRead"];
                 };
             };
             /** @description Bad request */
@@ -41834,6 +42755,155 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EvalDatasetItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDataset"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_datasets_labels: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the dataset's id */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalDatasetLabelsRequest"];
             };
         };
         responses: {
@@ -42146,6 +43216,1190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalExperiment"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_experiments_boxes: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description only the experiments on this dataset */
+                dataset?: string;
+                /** @description experiments, 1 to 50; default 20 */
+                limit?: string;
+                /** @description the `next_cursor` of the previous page */
+                cursor?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxExperimentList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_experiments_boxes: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalBoxExperimentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxExperiment"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_v1_evals_experiments_boxes: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the experiment's id */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxExperimentDeleted"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_experiments_boxes_arms: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the experiment's id */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalBoxArmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxExperiment"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_experiments_boxes_get: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the experiment's id */
+                id?: string;
+                /** @description the name of the arm the others are compared with; default the first arm */
+                baseline?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxExperiment"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_experiments_boxes_predictions: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the experiment's id */
+                id?: string;
+                /** @description the arm's name */
+                arm?: string;
+                /** @description the item: its name, or the SHA-256 of its file */
+                item?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxPredictionList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_experiments_boxes_verdicts: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the experiment's id */
+                id?: string;
+                /** @description only the verdicts on this arm's predictions */
+                arm?: string;
+                /** @description only the verdicts on this item: its name, or the SHA-256 of its file */
+                item?: string;
+                /** @description only `right` or only `wrong` */
+                verdict?: string;
+                /** @description verdicts per page, 1 to 500; default 100 */
+                limit?: string;
+                /** @description the `next_cursor` of the previous page */
+                cursor?: string;
+                /** @description the graph commit to read at */
+                as_of_commit_seq?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxVerdictList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_experiments_boxes_verdicts: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the experiment's id */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalBoxVerdictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalBoxVerdict"];
                 };
             };
             /** @description Bad request */
@@ -44594,6 +46848,8 @@ export interface operations {
                 stack?: string;
                 /** @description files per page, 1 to 1,000 (default 1,000) */
                 limit?: string;
+                /** @description only the files of this `boxes` dataset (`ds_…`), in the order of its items */
+                dataset?: string;
                 /** @description the `next` cursor of the previous page of the same list */
                 after?: string;
                 /** @description only the files of this parse status: `parsed`, `unsupported`, `failed`, or `waiting` for a file without one */
@@ -45399,6 +47655,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileCounts"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_files_datasets: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the file's SHA-256, hex */
+                sha256?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDatasetList"];
                 };
             };
             /** @description Bad request */
