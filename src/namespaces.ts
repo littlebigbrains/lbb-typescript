@@ -645,6 +645,15 @@ export class EvalsNamespace {
     this.experiments = new EvalExperimentsNamespace(client);
   }
 
+  /**
+   * The models the operator lets people run on a GPU (`GET
+   * /v1/evals/models`): `id`, `name`, `task` (`detect`), the GPU memory it needs
+   * and the contract version it speaks.
+   */
+  runModels(opts: CallOptions = {}): Promise<Schemas["EvalRunModelList"]> {
+    return this.client.request("GET", "/v1/evals/models", opts);
+  }
+
   /** Settings, golden counts, unlabeled traces, the latest run, and the score by commit. */
   summary(opts: CallOptions = {}): Promise<Schemas["EvalSummaryResponse"]> {
     return this.client.request("GET", "/v1/evals", opts);

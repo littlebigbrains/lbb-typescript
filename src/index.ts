@@ -143,6 +143,12 @@ export type {
   EvalGradeSource,
 } from "./eval-datasets.js";
 export type {
+  ComputeGpu,
+  ComputeGpuList,
+  ComputeNamespace,
+} from "./compute.js";
+export type {
+  EvalBoxArmLogs,
   EvalBoxArmRequest,
   EvalBoxExperiment,
   EvalBoxExperimentCreateRequest,
@@ -153,6 +159,9 @@ export type {
   EvalBoxExperimentsNamespace,
   EvalBoxPredictionList,
   EvalBoxReport,
+  EvalBoxRunEstimate,
+  EvalBoxRunEstimateRequest,
+  EvalBoxRunRequest,
   EvalBoxVerdict,
   EvalBoxVerdictList,
   EvalBoxVerdictListOptions,
@@ -164,6 +173,8 @@ export type {
   EvalExperimentListOptions,
   EvalExperimentsNamespace,
   EvalExperimentWaitOptions,
+  EvalRunModel,
+  EvalRunModelList,
 } from "./eval-experiments.js";
 export type {
   WorkflowRunInput,

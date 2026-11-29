@@ -292,3 +292,158 @@ test("a verdict is one write, and verdicts and predictions read back", async () 
   assert.equal(seen[3]?.query.get("arm"), "D4");
   assert.equal(seen[3]?.query.get("item"), "plan-1");
 });
+
+const RUN_ARM = {
+  name: "rf-1",
+  format: "coco_results",
+  added: "2026-11-29T10:00:00.000000Z",
+  status: "starting",
+  run: {
+    model: "detector-a",
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+    quote: {
+      eur_per_hour: 0.7134,
+      locked_until: "2026-11-29T10:05:00.000000Z",
+    },
+    max_eur: 10,
+    max_minutes: 120,
+    reserved_eur: 1.43,
+  },
+};
+
+test("GPU runs map each operation to its route", async () => {
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        object: "list",
+        data: [
+          {
+            id: "fake-gpu-24",
+            name: "Fake 24 GB",
+            memory_gb: 24,
+            price: { eur_per_hour: 0.7134 },
+            available: true,
+            regions: [
+              {
+                id: "EU-RO-1",
+                name: "Romania",
+                available: true,
+                stock: "high",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      body: {
+        object: "list",
+        data: [
+          {
+            id: "detector-a",
+            name: "Detector A",
+            task: "detect",
+            min_memory_gb: 16,
+            contract: 1,
+          },
+        ],
+      },
+    },
+    {
+      body: {
+        seconds: 98,
+        quote: {
+          eur_per_hour: 0.7134,
+          locked_until: "2026-11-29T10:05:00.000000Z",
+        },
+        max_eur: 1.43,
+      },
+    },
+    { body: { ...EXPERIMENT, arms: [...EXPERIMENT.arms, RUN_ARM] } },
+    {
+      body: {
+        object: "list",
+        data: [
+          {
+            at: "2026-11-29T10:00:01.000000Z",
+            level: "info",
+            source: "lbb",
+            text: "the model is running",
+          },
+        ],
+        has_more: false,
+        next_cursor: "c1.0",
+        status: "running",
+      },
+    },
+    { body: { ...EXPERIMENT, arms: [...EXPERIMENT.arms, RUN_ARM] } },
+  ]);
+  const gpus = await lbb.compute.gpus();
+  const models = await lbb.evals.runModels();
+  const boxes = lbb.evals.experiments.boxes;
+  const estimate = await boxes.estimate({
+    dataset: EXPERIMENT.dataset.id,
+    model: "detector-a",
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+  });
+  const added = await boxes.addRun(EXPERIMENT.id, {
+    name: "rf-1",
+    run: {
+      model: "detector-a",
+      gpu: "fake-gpu-24",
+      region: "EU-RO-1",
+      max_minutes: 60,
+    },
+  });
+  const logs = await boxes.logs(EXPERIMENT.id, "rf-1", { cursor: "c0.0" });
+  await boxes.cancelArm(EXPERIMENT.id, "rf-1");
+
+  assert.equal(gpus.data[0]?.regions[0]?.stock, "high");
+  assert.equal(models.data[0]?.contract, 1);
+  assert.equal(estimate.max_eur, 1.43);
+  assert.equal(added.arms[1]?.status, "starting");
+  assert.equal(logs.next_cursor, "c1.0");
+  assert.deepEqual(
+    seen.map((s) => `${s.method} ${s.path}`),
+    [
+      "GET /v1/compute/gpus",
+      "GET /v1/evals/models",
+      "POST /v1/evals/experiments/boxes/estimate",
+      "POST /v1/evals/experiments/boxes/arms",
+      "GET /v1/evals/experiments/boxes/arms/logs",
+      "POST /v1/evals/experiments/boxes/arms/cancel",
+    ],
+  );
+  assert.deepEqual(seen[2]?.body, {
+    dataset: EXPERIMENT.dataset.id,
+    model: "detector-a",
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+  });
+  assert.equal(seen[3]?.query.get("id"), EXPERIMENT.id);
+  assert.deepEqual(seen[3]?.body, {
+    name: "rf-1",
+    run: {
+      model: "detector-a",
+      gpu: "fake-gpu-24",
+      region: "EU-RO-1",
+      max_minutes: 60,
+    },
+  });
+  assert.match(
+    seen[3]?.headers["idempotency-key"] ?? "",
+    /^eval-box-experiments\.add-run:/,
+  );
+  assert.equal(seen[4]?.query.get("arm"), "rf-1");
+  assert.equal(seen[4]?.query.get("cursor"), "c0.0");
+  assert.equal(seen[4]?.headers["idempotency-key"], undefined);
+  assert.equal(seen[5]?.query.get("arm"), "rf-1");
+  assert.match(
+    seen[5]?.headers["idempotency-key"] ?? "",
+    /^eval-box-experiments\.cancel-arm:/,
+  );
+  // The estimate is a read in effect: it carries no key.
+  assert.equal(seen[2]?.headers["idempotency-key"], undefined);
+});
