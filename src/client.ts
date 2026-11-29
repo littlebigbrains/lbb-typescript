@@ -68,6 +68,7 @@ import {
   type BodyChunkReader,
   type ServerSentEvent,
 } from "./sse.js";
+import { ComputeNamespace } from "./compute.js";
 import {
   EntityNamespace,
   GraphNamespace,
@@ -337,6 +338,8 @@ export class LbbClient {
   readonly ontology: OntologyNamespace;
   readonly query: QueryNamespace;
   readonly evals: EvalsNamespace;
+  /** The GPUs a run of a model can use. */
+  readonly compute: ComputeNamespace;
   /** Model checks: the call log, the judge's checks, and reviews. */
   readonly checks: ChecksNamespace;
   /** Model trials of other models on the graph's uses, and switches. */
@@ -434,6 +437,7 @@ export class LbbClient {
     this.ontology = new OntologyNamespace(this);
     this.query = new QueryNamespace(this);
     this.evals = new EvalsNamespace(this);
+    this.compute = new ComputeNamespace(this);
     this.checks = new ChecksNamespace(this);
     this.models = new ModelsNamespace(this);
     this.instructions = new InstructionsNamespace(this);

@@ -32,6 +32,7 @@ const OPENAPI = findContract();
 // (`writeOwned`) issue routes too.
 const CLIENT_SOURCES = [
   "src/client.ts",
+  "src/compute.ts",
   "src/namespaces.ts",
   "src/files.ts",
   "src/sandboxes.ts",

@@ -4,6 +4,17 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- GPU runs: an arm of a box experiment may run a model on a rented GPU.
+  `client.compute.gpus()` lists the GPU types with the live price and the stock;
+  `client.evals.runModels()` lists the models an operator allows;
+  `client.evals.experiments.boxes.estimate(request)` gives the seconds, a quote that
+  holds its price for 5 minutes and `max_eur`; `addRun(id, {name, run})` adds the arm
+  (`402 balance_insufficient`, `403 run_plan_unavailable`, `403 run_data_not_allowed`,
+  `409 run_in_progress`, `409 run_gpu_unavailable`); `logs(id, arm, {cursor})` reads
+  its log; `cancelArm(id, arm)` stops it. An arm has `status`, `reason` and `run`, and
+  its `predictions` is absent until the run is `done`. A dataset takes `public: true`
+  at the create: only a public dataset runs.
+
 ## 0.37.0 (2026-11-29)
 
 

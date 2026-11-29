@@ -26,6 +26,18 @@ export type EvalExperimentCreateRequest =
 export type EvalExperimentEstimate = Schemas["EvalExperimentEstimate"];
 /** One page of experiments. */
 export type EvalExperimentList = Schemas["EvalExperimentList"];
+/** A model the operator lets people run on a GPU. */
+export type EvalRunModel = Schemas["EvalRunModel"];
+/** The models a run can use. */
+export type EvalRunModelList = Schemas["EvalRunModelList"];
+/** What a run of a model on a dataset would take and cost. */
+export type EvalBoxRunEstimate = Schemas["EvalBoxRunEstimate"];
+/** The dataset, model, GPU and region of an estimate. */
+export type EvalBoxRunEstimateRequest = Schemas["EvalBoxRunEstimateRequest"];
+/** The model, GPU, region and limits of a run. */
+export type EvalBoxRunRequest = Schemas["EvalBoxRunRequest"];
+/** The log of an arm that runs a model. */
+export type EvalBoxArmLogs = Schemas["EvalBoxArmLogs"];
 
 /**
  * A box experiment: a `boxes` dataset and one to 20 arms of uploaded
@@ -179,6 +191,102 @@ export class EvalBoxExperimentsNamespace {
       query: { id },
       body: arm,
     });
+  }
+
+  /**
+   * What a run of a model on a dataset would take and cost
+   * (`POST …/boxes/estimate`): `seconds` (start-up is billed), a `quote` that
+   * locks the price for 5 minutes (a run created in that time with the same GPU
+   * and region is billed at it), and `max_eur`, the most a run with the default
+   * limits charges. It writes no run and holds nothing. `403
+   * run_data_not_allowed` when the dataset was not created `public`, `403
+   * run_plan_unavailable` without the Pro plan, `409 run_gpu_unavailable` when
+   * the region has no stock.
+   */
+  estimate(
+    request: EvalBoxRunEstimateRequest,
+    opts: CallOptions = {},
+  ): Promise<EvalBoxRunEstimate> {
+    return this.client.request("POST", "/v1/evals/experiments/boxes/estimate", {
+      ...opts,
+      body: request,
+    });
+  }
+
+  /**
+   * Add an arm that runs a model on a rented GPU (`POST …/boxes/arms` with
+   * `run`). The run uploads its own predictions, and the arm is scored when
+   * its `status` is `done`. `run.model` is a model of
+   * `client.evals.runModels()`; `run.gpu` and `run.region` come from
+   * `client.compute.gpus()`. `max_eur` (default 10, more than 0, two decimals)
+   * and `max_minutes` (default 120, at most 720) limit it: the run holds what
+   * it can charge from the prepaid balance and stops at either. The name of
+   * the arm uses letters, digits and `. _ : @ -`. One run at a time per
+   * environment: `402 balance_insufficient`, `403 run_plan_unavailable`,
+   * `403 run_data_not_allowed`, `409 run_in_progress`, `409
+   * run_gpu_unavailable`. The client sends an idempotency key (or yours), so a
+   * retry answers the same arm and holds nothing twice.
+   */
+  addRun(
+    id: string,
+    arm: {
+      name: string;
+      run: EvalBoxRunRequest;
+      model?: string;
+      params?: Record<string, string>;
+    },
+    opts: CallOptions = {},
+  ): Promise<EvalBoxExperiment> {
+    return this.client.request("POST", "/v1/evals/experiments/boxes/arms", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ??
+        this.client.idempotencyKey("eval-box-experiments.add-run"),
+      query: { id },
+      body: arm,
+    });
+  }
+
+  /**
+   * The log of an arm that runs a model, oldest first (`GET
+   * …/boxes/arms/logs`): the lines the model posted and the lines the service
+   * wrote. Pass `next_cursor` as `cursor` to read what came after; the last
+   * page has one too, so a follower asks again.
+   */
+  logs(
+    id: string,
+    arm: string,
+    options: CallOptions & { cursor?: string } = {},
+  ): Promise<EvalBoxArmLogs> {
+    const { cursor, ...opts } = options;
+    return this.client.request("GET", "/v1/evals/experiments/boxes/arms/logs", {
+      ...opts,
+      query: { id, arm, cursor },
+    });
+  }
+
+  /**
+   * Stop an arm that runs a model (`POST …/boxes/arms/cancel`). The GPU is
+   * released at once and the run is charged for the time it held it (nothing
+   * when it never started). A run that ended stays as it is. The client sends
+   * an idempotency key (or yours).
+   */
+  cancelArm(
+    id: string,
+    arm: string,
+    opts: CallOptions = {},
+  ): Promise<EvalBoxExperiment> {
+    return this.client.request(
+      "POST",
+      "/v1/evals/experiments/boxes/arms/cancel",
+      {
+        ...opts,
+        idempotencyKey:
+          opts.idempotencyKey ??
+          this.client.idempotencyKey("eval-box-experiments.cancel-arm"),
+        query: { id, arm },
+      },
+    );
   }
 
   /**
