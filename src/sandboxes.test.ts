@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { LbbClient, LbbError, type FetchLike } from "./client.js";
-import { SandboxWaitError, type Sandbox } from "./sandboxes.js";
+import {
+  CONSOLE_TOP_UP_URL,
+  SandboxBalanceError,
+  SandboxWaitError,
+  type Sandbox,
+} from "./sandboxes.js";
 
 // A stand-in for the sandbox routes of the server. It keeps sandboxes,
 // commands and files in memory and answers the way the server does for the
@@ -721,6 +726,169 @@ test("an error of the server is an LbbError", async () => {
     clientOf(host.fetch).sandboxes.run({ code: CODE }),
     (error: unknown) =>
       error instanceof LbbError && error.code === "sandbox_not_enabled",
+  );
+});
+
+// ---- the prepaid balance --------------------------------------------------------------
+
+/** The 402 a start or a resume gets when the balance does not cover its first hour. */
+const shortBalance = (call: Call, path: string): Answer | undefined =>
+  call.method === "POST" && call.path === path
+    ? {
+        status: 402,
+        body: {
+          error: {
+            type: "quota_error",
+            code: "balance_insufficient",
+            message:
+              "the prepaid balance does not cover the first hour of this sandbox: top up and try again",
+            details: {
+              balance_eur: 0.05,
+              max_eur: 0.08,
+              short_eur: 0.03,
+              currency: "eur",
+            },
+          },
+        },
+      }
+    : undefined;
+
+function assertBalanceError(error: unknown): boolean {
+  assert.ok(error instanceof SandboxBalanceError, String(error));
+  // It is still an LbbError, with the status, the code and the details of the answer.
+  assert.ok(error instanceof LbbError);
+  assert.equal(error.status, 402);
+  assert.equal(error.code, "balance_insufficient");
+  assert.equal(error.balance, 0.05);
+  assert.equal(error.required, 0.08);
+  assert.equal(error.shortfall, 0.03);
+  assert.equal(error.currency, "eur");
+  assert.equal(error.topUpUrl, CONSOLE_TOP_UP_URL);
+  assert.match(error.topUpUrl, /^https:\/\/cloud\.littlebigbrain\.com\//);
+  assert.equal(
+    error.message,
+    `Your prepaid balance is short by €0.03 for the first hour of this sandbox (balance €0.05, needed €0.08). Top up at ${CONSOLE_TOP_UP_URL}, then try again.`,
+  );
+  return true;
+}
+
+test("a create that the balance refuses throws a SandboxBalanceError with the figures and the top-up page", async () => {
+  const host = service();
+  host.respond((call) => shortBalance(call, "/v1/sandboxes"));
+  await assert.rejects(
+    clientOf(host.fetch).sandboxes.create(),
+    assertBalanceError,
+  );
+});
+
+test("a run that the balance refuses throws a SandboxBalanceError, and scoped throws it before any work", async () => {
+  const host = service();
+  host.respond((call) => shortBalance(call, "/v1/sandboxes"));
+  await assert.rejects(
+    clientOf(host.fetch).sandboxes.run({ code: CODE }),
+    assertBalanceError,
+  );
+  let worked = false;
+  await assert.rejects(
+    clientOf(host.fetch).sandboxes.scoped({}, async () => {
+      worked = true;
+    }),
+    assertBalanceError,
+  );
+  assert.equal(worked, false);
+});
+
+test("a resume that the balance refuses throws a SandboxBalanceError, on the handle and by id", async () => {
+  const host = service();
+  const sb = await clientOf(host.fetch).sandboxes.create();
+  await sb.stop();
+  host.respond((call) => shortBalance(call, "/v1/sandboxes/resume"));
+  await assert.rejects(sb.resume(), assertBalanceError);
+  await assert.rejects(
+    clientOf(host.fetch).sandboxes.resume(sb.id),
+    assertBalanceError,
+  );
+  // The sandbox stayed stopped, with its record.
+  assert.equal(sb.record.status, "stopped");
+});
+
+test("a balance in dollars is named in dollars, and a refusal with no figure still says what to do", async () => {
+  const host = service();
+  host.respond((call) =>
+    call.method === "POST"
+      ? {
+          status: 402,
+          body: {
+            error: {
+              type: "quota_error",
+              code: "balance_insufficient",
+              message: "x",
+              details: {
+                balance_eur: 1,
+                max_eur: 2.5,
+                short_eur: 1.5,
+                currency: "usd",
+              },
+            },
+          },
+        }
+      : undefined,
+  );
+  await assert.rejects(
+    clientOf(host.fetch).sandboxes.create(),
+    (error: unknown) =>
+      error instanceof SandboxBalanceError &&
+      error.currency === "usd" &&
+      error.shortfall === 1.5 &&
+      /short by \$1\.50 for the first hour/.test(error.message),
+  );
+  const bare = service();
+  bare.respond((call) =>
+    call.method === "POST"
+      ? {
+          status: 402,
+          body: {
+            error: {
+              type: "quota_error",
+              code: "balance_insufficient",
+              message: "x",
+            },
+          },
+        }
+      : undefined,
+  );
+  await assert.rejects(
+    clientOf(bare.fetch).sandboxes.create(),
+    (error: unknown) =>
+      error instanceof SandboxBalanceError &&
+      error.shortfall === undefined &&
+      error.message ===
+        `Your prepaid balance does not cover the first hour of this sandbox. Top up at ${CONSOLE_TOP_UP_URL}, then try again.`,
+  );
+});
+
+test("a 402 of another code stays a plain LbbError", async () => {
+  const host = service();
+  host.respond((call) =>
+    call.method === "POST"
+      ? {
+          status: 402,
+          body: {
+            error: {
+              type: "quota_error",
+              code: "free_plan_limit",
+              message: "plan",
+            },
+          },
+        }
+      : undefined,
+  );
+  await assert.rejects(
+    clientOf(host.fetch).sandboxes.create(),
+    (error: unknown) =>
+      error instanceof LbbError &&
+      !(error instanceof SandboxBalanceError) &&
+      error.code === "free_plan_limit",
   );
 });
 

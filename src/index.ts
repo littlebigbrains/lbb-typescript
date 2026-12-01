@@ -69,7 +69,7 @@ export type {
   FilesNamespace,
   FileUploadOptions,
 } from "./files.js";
-export { SandboxWaitError } from "./sandboxes.js";
+export { SandboxBalanceError, SandboxWaitError } from "./sandboxes.js";
 export type {
   Sandbox,
   SandboxCommand,

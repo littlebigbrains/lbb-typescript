@@ -21190,7 +21190,7 @@ export interface components {
          *     `unknown`.
          * @enum {string}
          */
-        SandboxCommandReason: "request" | "sandbox_stopped" | "sandbox_destroyed" | "budget" | "start_error" | "start_lost" | "host_lost" | "unknown";
+        SandboxCommandReason: "request" | "sandbox_stopped" | "sandbox_destroyed" | "budget" | "balance" | "balance_unavailable" | "start_error" | "start_lost" | "host_lost" | "unknown";
         /**
          * @description The sizes of a `run` command's payload. The payload itself is read with
          *     the command logs of the run, not here.
@@ -21210,13 +21210,15 @@ export interface components {
          */
         SandboxCommandStatus: "queued" | "running" | "exited" | "timed_out" | "cancelled" | "failed" | "lost";
         /**
-         * @description What a sandbox cost so far, in millionths of a US dollar. A sandbox is paid
-         *     for each second it runs, by its reserved size. Time before the guest answers,
-         *     a failed start and a stopped disk are free. Each amount is rounded up to a
-         *     whole millionth on its own. Present on a retrieve of a sandbox only, and only
-         *     where the server prices time.
+         * @description What a sandbox cost so far, in millionths of a US dollar: the operator's cost.
+         *     It is not the price the customer pays: that is `customer`. A sandbox is
+         *     counted for each second it runs, by its reserved size. Time before the guest
+         *     answers, a failed start and a stopped disk are free. Each amount is rounded up
+         *     to a whole millionth on its own. Present on a retrieve of a sandbox only, and
+         *     only where the server prices time.
          */
         SandboxCost: {
+            customer?: null | components["schemas"]["SandboxCustomerCost"];
             /**
              * Format: int64
              * @description The estimate for a VM the host lost. It counts against the budget and is
@@ -21231,8 +21233,8 @@ export interface components {
             open_micro_usd: number;
             /**
              * Format: int64
-             * @description The intervals that ended, as the host measured them. This is what a later
-             *     invoice bills.
+             * @description The intervals that ended, as the host measured them, at the operator's
+             *     cost.
              */
             settled_micro_usd: number;
         };
@@ -21268,6 +21270,29 @@ export interface components {
              */
             wait_ms?: number | null;
             workflow_fence?: null | components["schemas"]["SandboxWorkflowFence"];
+        };
+        /**
+         * @description What a sandbox cost the customer so far, in nano-units of the currency of the
+         *     account's prepaid balance (10^-9 of a euro or of a dollar). A sandbox is paid
+         *     for each second it runs, by its reserved size: the prices for each vCPU hour and
+         *     for each GiB hour of memory, in the currency of the account. A euro price includes
+         *     VAT. A dollar price does not include tax. Time before the guest answers, a failed
+         *     start, a stopped disk and a machine the host lost are free. Each amount is
+         *     rounded half up on its own, one rounding for each interval.
+         */
+        SandboxCustomerCost: {
+            /** @description The currency of both amounts, and of the prepaid balance. */
+            currency: components["schemas"]["SandboxPriceCurrency"];
+            /**
+             * Format: int64
+             * @description The interval that runs now, up to the time of the read.
+             */
+            open_nano: number;
+            /**
+             * Format: int64
+             * @description The intervals that ended: what the balance was or will be charged.
+             */
+            settled_nano: number;
         };
         /**
          * @description The network policy a sandbox was made with: its name and the rules as they
@@ -21559,6 +21584,11 @@ export interface components {
             workflow: string;
         };
         /**
+         * @description The currency of a customer price.
+         * @enum {string}
+         */
+        SandboxPriceCurrency: "eur" | "usd";
+        /**
          * @description How a run of the machine of a sandbox ended, as the host says it. A word that a later
          *     version adds reads as `unknown` in the Rust types. The Python enum rejects a value it does
          *     not know, so a new word is a change of the contract that needs a new SDK.
@@ -21606,7 +21636,7 @@ export interface components {
          *     `unknown`.
          * @enum {string}
          */
-        SandboxStatusReason: "requested" | "idle" | "expired" | "run_ended" | "start_timeout" | "start_error" | "host_lost" | "budget" | "owner_ended" | "unknown";
+        SandboxStatusReason: "requested" | "idle" | "expired" | "run_ended" | "start_timeout" | "start_error" | "host_lost" | "budget" | "balance" | "balance_unavailable" | "owner_ended" | "unknown";
         /**
          * @description The stream of a command's output.
          * @enum {string}
