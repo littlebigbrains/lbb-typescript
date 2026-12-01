@@ -49,6 +49,75 @@ export type SandboxCommandStatus = Schemas["SandboxCommandStatus"];
 /** The most a `wait_ms` holds the answer of a create, and the SDK's default. */
 export const SANDBOX_WAIT_MS_MAX = 30_000;
 
+/** Where a person tops up the prepaid balance that pays for sandboxes: the Sandboxes page of the console. */
+export const CONSOLE_TOP_UP_URL =
+  "https://cloud.littlebigbrain.com/#/sandboxes";
+
+const amountOf = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+/**
+ * `402 balance_insufficient`: the prepaid balance does not cover the first hour of a sandbox. A start (`create`,
+ * `run`, `scoped`) and a `resume` hold one hour of the sandbox's size before anything starts, so nothing was made
+ * and nothing was held. Sandboxes and GPUs are paid from the prepaid balance, separate from the plan.
+ *
+ * It is an `LbbError`, with its `status` (402), `code` (`"balance_insufficient"`) and `details`. It adds the
+ * figures in the currency of the account (`currency`: `"eur"` with VAT, `"usd"` before tax): the `balance` that can
+ * be spent, the amount the sandbox `required` for its first hour, the `shortfall`, and the `topUpUrl` in the console.
+ * Top up, then send the same call again.
+ */
+export class SandboxBalanceError extends LbbError {
+  /** What the balance can spend now. */
+  readonly balance?: number;
+  /** What the first hour of the sandbox holds back. */
+  readonly required?: number;
+  /** How far the balance is short of `required`. */
+  readonly shortfall?: number;
+  /** The currency of the three amounts, and of the account's balance. */
+  readonly currency: "eur" | "usd";
+  /** The console page where the balance is topped up. */
+  readonly topUpUrl: string = CONSOLE_TOP_UP_URL;
+
+  constructor(source: LbbError) {
+    super(source.status, source.body, source.error);
+    const details = source.details ?? {};
+    this.name = "SandboxBalanceError";
+    this.balance = amountOf(details.balance_eur);
+    this.required = amountOf(details.max_eur);
+    this.shortfall = amountOf(details.short_eur);
+    this.currency = details.currency === "usd" ? "usd" : "eur";
+    const money = (amount: number): string =>
+      `${this.currency === "usd" ? "$" : "€"}${amount.toFixed(2)}`;
+    const figures =
+      this.shortfall !== undefined
+        ? ` is short by ${money(this.shortfall)} for the first hour of this sandbox${
+            this.balance !== undefined && this.required !== undefined
+              ? ` (balance ${money(this.balance)}, needed ${money(this.required)})`
+              : ""
+          }`
+        : " does not cover the first hour of this sandbox";
+    this.message = `Your prepaid balance${figures}. Top up at ${this.topUpUrl}, then try again.`;
+  }
+}
+
+/** Turn a `402 balance_insufficient` into a `SandboxBalanceError`; any other error is returned as it is. */
+function balanceError(error: unknown): unknown {
+  return error instanceof LbbError &&
+    error.status === 402 &&
+    error.code === "balance_insufficient"
+    ? new SandboxBalanceError(error)
+    : error;
+}
+
+/** Run a call that holds money from the balance; its refusal for a short balance is a `SandboxBalanceError`. */
+async function holding<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw balanceError(error);
+  }
+}
+
 /** Resource limits of a sandbox. A field left out keeps the template's value, else the default. */
 export interface SandboxLimits {
   /** Virtual CPUs: 1 to 4. */
@@ -581,14 +650,12 @@ export class SandboxHandle {
 
   /** Start a stopped sandbox from its disk. */
   async resume(options: CallOptions = {}): Promise<Sandbox> {
-    this.record = await this.client.request<Sandbox>(
-      "POST",
-      "/v1/sandboxes/resume",
-      {
+    this.record = await holding(() =>
+      this.client.request<Sandbox>("POST", "/v1/sandboxes/resume", {
         ...options,
         retry: options.retry ?? true,
         query: { id: this.record.id },
-      },
+      }),
     );
     return this.record;
   }
@@ -720,10 +787,8 @@ export class SandboxesNamespace {
     for (let attempt = 1; ; attempt += 1) {
       const key = attempt === 1 ? baseKey : `${baseKey}.${attempt}`;
       const fence = spec.workflowFence;
-      let sandbox = await this.client.request<Sandbox>(
-        "POST",
-        "/v1/sandboxes",
-        {
+      let sandbox = await holding(() =>
+        this.client.request<Sandbox>("POST", "/v1/sandboxes", {
           ...callOptions(spec),
           idempotencyKey: key,
           body:
@@ -737,7 +802,7 @@ export class SandboxesNamespace {
                       attempt === 1 ? fence.step : `${fence.step}.${attempt}`,
                   },
                 },
-        },
+        }),
       );
       const began = Date.now();
       let pause = 250;
@@ -804,13 +869,15 @@ export class SandboxesNamespace {
    * (`expiresInSeconds`, one hour by default).
    */
   async create(spec: SandboxSpec = {}): Promise<SandboxHandle> {
-    const record = await this.client.request<Sandbox>("POST", "/v1/sandboxes", {
-      ...callOptions(spec),
-      idempotencyKey: keyOf(spec.idempotencyKey, () =>
-        this.client.idempotencyKey("sandboxes.create"),
-      ),
-      body: createBody(spec),
-    });
+    const record = await holding(() =>
+      this.client.request<Sandbox>("POST", "/v1/sandboxes", {
+        ...callOptions(spec),
+        idempotencyKey: keyOf(spec.idempotencyKey, () =>
+          this.client.idempotencyKey("sandboxes.create"),
+        ),
+        body: createBody(spec),
+      }),
+    );
     return new SandboxHandle(this.client, record);
   }
 
@@ -880,11 +947,13 @@ export class SandboxesNamespace {
 
   /** Start a stopped sandbox from its disk. */
   resume(id: string, options: CallOptions = {}): Promise<Sandbox> {
-    return this.client.request("POST", "/v1/sandboxes/resume", {
-      ...options,
-      retry: options.retry ?? true,
-      query: { id },
-    });
+    return holding(() =>
+      this.client.request<Sandbox>("POST", "/v1/sandboxes/resume", {
+        ...options,
+        retry: options.retry ?? true,
+        query: { id },
+      }),
+    );
   }
 
   /** Destroy a sandbox's VM and disk. */
