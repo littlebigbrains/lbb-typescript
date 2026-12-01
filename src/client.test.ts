@@ -411,6 +411,122 @@ test("graph.waitForPublished keeps publication polling in the graph scope", asyn
   assert.equal(url.searchParams.get("graph"), "perritos");
 });
 
+test("waitForPublished returns during a continuous write burst once published_seq reaches targetSeq", async () => {
+  const { fetch, calls } = recordingFetch([
+    {
+      body: JSON.stringify({
+        state: "building",
+        epoch: 1,
+        head_seq: 12,
+        target_seq: 12,
+        published_seq: 5,
+        lag_commits: 7,
+        current_stage: "building",
+        last_progress_at_micros: 1,
+        retry: {
+          retry_after_ms: 0,
+          eventual_read_available: true,
+          message: "poll",
+        },
+      }),
+    },
+    {
+      body: JSON.stringify({
+        state: "building",
+        epoch: 1,
+        head_seq: 16,
+        target_seq: 16,
+        published_seq: 8,
+        lag_commits: 8,
+        current_stage: "building",
+        last_progress_at_micros: 2,
+        retry: {
+          retry_after_ms: 0,
+          eventual_read_available: true,
+          message: "poll",
+        },
+      }),
+    },
+  ]);
+  const ready = await new LbbClient({
+    baseUrl: "http://h",
+    fetch,
+  }).waitForPublished(7, { timeoutMs: 1_000, pollIntervalMs: 0 });
+  assert.equal(ready.state, "building");
+  assert.equal(ready.published_seq, 8);
+  assert.equal(calls.length, 2);
+});
+
+test("waitForPublished returns if targetSeq is published even when a later commit is blocked", async () => {
+  const { fetch } = recordingFetch({
+    body: JSON.stringify({
+      state: "blocked",
+      epoch: 1,
+      head_seq: 12,
+      target_seq: 12,
+      published_seq: 7,
+      lag_commits: 5,
+      current_stage: "building",
+      last_progress_at_micros: 1,
+      retry: {
+        retry_after_ms: 5_000,
+        eventual_read_available: true,
+        message: "later commit blocked",
+      },
+    }),
+  });
+  const ready = await new LbbClient({
+    baseUrl: "http://h",
+    fetch,
+  }).waitForPublished(7, { timeoutMs: 1_000, pollIntervalMs: 0 });
+  assert.equal(ready.published_seq, 7);
+});
+
+test("waitForPublished(0) still waits for state === current", async () => {
+  const { fetch, calls } = recordingFetch([
+    {
+      body: JSON.stringify({
+        state: "building",
+        epoch: 1,
+        head_seq: 0,
+        target_seq: 0,
+        published_seq: 0,
+        lag_commits: 0,
+        current_stage: "building",
+        last_progress_at_micros: 1,
+        retry: {
+          retry_after_ms: 0,
+          eventual_read_available: false,
+          message: "poll",
+        },
+      }),
+    },
+    {
+      body: JSON.stringify({
+        state: "current",
+        epoch: 1,
+        head_seq: 0,
+        target_seq: 0,
+        published_seq: 0,
+        lag_commits: 0,
+        current_stage: null,
+        last_progress_at_micros: 2,
+        retry: {
+          retry_after_ms: 0,
+          eventual_read_available: true,
+          message: "current",
+        },
+      }),
+    },
+  ]);
+  const ready = await new LbbClient({
+    baseUrl: "http://h",
+    fetch,
+  }).waitForPublished(0, { timeoutMs: 1_000, pollIntervalMs: 0 });
+  assert.equal(ready.state, "current");
+  assert.equal(calls.length, 2);
+});
+
 test("activity reads the graph's background work in the graph scope", async () => {
   const activity: Schemas["GraphActivityResponse"] = {
     graph_id: "perritos",
