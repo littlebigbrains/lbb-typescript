@@ -2429,13 +2429,17 @@ export class LbbClient {
     let last: Schemas["PublicationStatusResponse"] | undefined;
     while (true) {
       last = await this.publicationStatus();
+      if (
+        targetSeq > 0
+          ? last.published_seq >= targetSeq
+          : last.state === "current"
+      ) {
+        return last;
+      }
       if (last.state === "blocked") {
         throw new Error(
           `publication blocked at ${last.current_stage ?? "unknown stage"}: ${last.retry.message}`,
         );
-      }
-      if (last.state === "current" && last.published_seq >= targetSeq) {
-        return last;
       }
       const now = Date.now();
       if (now >= deadline) {
