@@ -3,7 +3,14 @@
 // labels and the run results. Each one fails without its fix.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refuseQuery, runAgent, type AgentSpec } from "./agent.js";
+import {
+  clipChars,
+  REVIEW_RATIONALE_MAX_CHARS,
+  refuseQuery,
+  reviewTitle,
+  runAgent,
+  type AgentSpec,
+} from "./agent.js";
 import {
   D1,
   FakeEngine,
@@ -250,6 +257,74 @@ test("a commit the graph refuses as invalid files the values to Review with the 
   assert.equal(result.proposals[0]?.verdict.code, "commit_refused");
   const body = [...fake.reviews.values()][0]!;
   assert.match(String(body.rationale), /refused/i);
+});
+
+// ---- the text of a Review item stays within the server's limits -----------------
+
+test("a short Review item title is unchanged", () => {
+  assert.equal(reviewTitle("width_cm", "D-1"), "width_cm of D-1");
+  const iri = "https://example.com/ontology#width_cm";
+  assert.equal(reviewTitle(iri, "D-1"), `${iri} of D-1`);
+});
+
+test("a long property IRI and a long name give a title within 200 characters that ends with an ellipsis", () => {
+  const iri = `https://example.com/${"p".repeat(150)}/width_cm`;
+  const name = "Ä".repeat(300);
+  const title = reviewTitle(iri, name);
+  assert.ok(Array.from(title).length <= 200);
+  assert.ok(title.endsWith("…"));
+  // The local name replaces the IRI.
+  assert.ok(title.startsWith("width_cm of Ä"));
+  // The same input gives the same title.
+  assert.equal(reviewTitle(iri, name), title);
+});
+
+test("a long name alone keeps the full property IRI while the title fits", () => {
+  const iri = "https://example.com/ontology#width_cm";
+  const title = reviewTitle(iri, "x".repeat(150));
+  assert.ok(Array.from(title).length <= 200);
+  assert.equal(title, `${iri} of ${"x".repeat(150)}`);
+});
+
+test("a long property with no room for a name is cut alone, and a name counts characters, not bytes", () => {
+  const title = reviewTitle("q".repeat(500), "D-1");
+  assert.equal(Array.from(title).length, 200);
+  assert.ok(title.endsWith("…"));
+  // An astral character is one character, as the server counts it.
+  const emoji = "😀".repeat(180);
+  const fitted = reviewTitle("width_cm", emoji);
+  assert.ok(Array.from(fitted).length <= 200);
+  assert.equal(fitted, `width_cm of ${emoji}`);
+});
+
+test("clipChars keeps a text within the limit and marks the cut", () => {
+  assert.equal(clipChars("abc", 3), "abc");
+  assert.equal(clipChars("abcd", 3), "ab…");
+  assert.equal(Array.from(clipChars("😀".repeat(10), 4)).length, 4);
+});
+
+test("a Review item for a record with a long name carries a title within the limit", async () => {
+  const { fake } = await run(
+    world({
+      commit_error: { status: 400, code: "schema_validation_failed" },
+      entities: { [D1]: { type: "Door", name: "N".repeat(400) } },
+    }),
+    proposing,
+  );
+  const body = [...fake.reviews.values()][0]!;
+  const title = String(body.title);
+  assert.ok(Array.from(title).length <= 200);
+  assert.ok(title.endsWith("…"));
+  assert.ok(title.startsWith("width_cm of NNN"));
+});
+
+test("a rationale past the server's limit is clipped with an ellipsis", () => {
+  const long = clipChars("m".repeat(6000), REVIEW_RATIONALE_MAX_CHARS);
+  assert.equal(Array.from(long).length, REVIEW_RATIONALE_MAX_CHARS);
+  assert.equal(REVIEW_RATIONALE_MAX_CHARS, 4000);
+  assert.ok(long.endsWith("…"));
+  const short = "The graph refused to write the value: no reason given";
+  assert.equal(clipChars(short, REVIEW_RATIONALE_MAX_CHARS), short);
 });
 
 test("a commit that may have landed still ends the run as uncertain", async () => {

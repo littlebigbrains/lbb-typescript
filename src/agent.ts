@@ -2956,6 +2956,43 @@ async function reviewStep(
   return { filed };
 }
 
+/** The server's limits on a review item's text, in characters (review_items.rs). */
+export const REVIEW_TITLE_MAX_CHARS = 200;
+export const REVIEW_RATIONALE_MAX_CHARS = 4000;
+
+/**
+ * At most `max` characters (Unicode scalar values, as the server counts them)
+ * of `text`. A cut text ends with `…`, inside the limit.
+ */
+export function clipChars(text: string, max: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
+  return `${chars.slice(0, Math.max(0, max - 1)).join("")}…`;
+}
+
+/**
+ * The title of a Review item: `<property> of <name>`. A title that fits the
+ * server's limit is kept as it is. Else the property is its local name (after
+ * the last `#` or `/`), and a name that still does not fit is cut with `…`.
+ * The same input gives the same title, so a replayed step sends the same body.
+ */
+export function reviewTitle(
+  property: string,
+  name: string,
+  max: number = REVIEW_TITLE_MAX_CHARS,
+): string {
+  const whole = `${property} of ${name}`;
+  if (Array.from(whole).length <= max) return whole;
+  const local = property.slice(
+    Math.max(property.lastIndexOf("#"), property.lastIndexOf("/")) + 1,
+  );
+  const head = `${local || property} of `;
+  const room = max - Array.from(head).length;
+  // A local name too long to leave room for any of the name is cut alone.
+  if (room < 1) return clipChars(head.trimEnd(), max);
+  return head + clipChars(name, room);
+}
+
 /** The body of the `value` item of a proposal that needs a person. */
 function reviewBody(
   p: AgentProposal,
@@ -3003,8 +3040,11 @@ function reviewBody(
   };
   return {
     kind: "value",
-    title: `${p.property} of ${found?.name ?? p.subject}`,
-    rationale: why[p.verdict.code] ?? p.verdict.message ?? p.verdict.code,
+    title: reviewTitle(p.property, found?.name ?? p.subject),
+    rationale: clipChars(
+      why[p.verdict.code] ?? p.verdict.message ?? p.verdict.code,
+      REVIEW_RATIONALE_MAX_CHARS,
+    ),
     subject: {
       iri: p.subject,
       ...(found?.type ? { type: found.type } : {}),

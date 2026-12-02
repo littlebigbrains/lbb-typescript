@@ -4,6 +4,11 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- The agent keeps the title of each Review item it files within the server's 200 characters
+  and the rationale within 4,000. A long title keeps the local name of the property and cuts
+  the subject name with `…`. Before, a long subject name failed the turn with `400`. No code
+  needs a change.
+
 - Sandboxes are paid from the prepaid balance, separate from the plan. A `create`, `run`,
   `scoped` or `resume` that the balance cannot cover now throws `SandboxBalanceError`
   (`402 balance_insufficient`, still an `LbbError`) with `balance`, `required`, `shortfall`,

@@ -54,7 +54,7 @@ export interface WorldDef {
   /** Answers in force, by `<subject IRI>|<property name>`. */
   answers?: Record<string, Decision | AnswerDef>;
   /** The commit is refused with this error. */
-  commit_error?: { status: number; code: string };
+  commit_error?: { status: number; code: string; message?: string };
   /** A read past this many calls takes `read_ms` each. */
   read_ms?: number;
 }
@@ -481,7 +481,7 @@ function makeHost(world: FakeWorld): AgentHost {
         throw new LbbError(def.commit_error.status, "{}", {
           type: "error",
           code: def.commit_error.code,
-          message: def.commit_error.code,
+          message: def.commit_error.message ?? def.commit_error.code,
         });
       const earlier = world.commits.get(options.idempotencyKey);
       if (earlier) return { commitSeq: earlier.seq, replayed: true };
