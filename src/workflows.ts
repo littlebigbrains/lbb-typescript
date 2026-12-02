@@ -82,6 +82,32 @@ const copy = <T>(value: T, where = "value"): T => {
   return JSON.parse(encoded) as T;
 };
 
+/** Code-point order: the order of the UTF-8 bytes, as the engine sorts keys. */
+const byCodePoint = (a: string, b: string): number => {
+  const x = Array.from(a);
+  const y = Array.from(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+};
+
+/**
+ * A JSON value with the keys of every object in sorted order. The engine
+ * saves a step's output with sorted keys. The live run and every replay get
+ * the value in this order, so code that serializes a step's value (a prompt,
+ * a hash) builds the same text in the run and in each replay.
+ */
+const sortedKeys = <T>(value: T): T => {
+  if (Array.isArray(value)) return value.map(sortedKeys) as T;
+  if (value === null || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort(byCodePoint))
+    out[key] = sortedKeys((value as Record<string, unknown>)[key]);
+  return out as T;
+};
+
 /** A permanent handler/replay error; ordinary thrown errors retry up to max_attempts. */
 export class WorkflowError extends Error {}
 
@@ -1271,7 +1297,7 @@ export class WorkflowWorker {
             ? saved.results
             : replayedInputs(saved.results))
             turnRun.results?.add(input);
-          return copy(saved.value);
+          return sortedKeys(copy(saved.value));
         }
         if (task.turn.steps.some((s) => s.key === key)) {
           invalid = new WorkflowError("Step keys must be unique within a turn");
@@ -1474,7 +1500,8 @@ export class WorkflowWorker {
           signal_name: null,
         });
         if (kind === "sleep") throw suspended;
-        return copy(output);
+        // The value a replay of this step reads: keys sorted in both.
+        return sortedKeys(copy(output));
       } finally {
         busy = false;
       }

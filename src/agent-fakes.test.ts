@@ -7,6 +7,7 @@
 // `sdk/conformance/agent-step` describes the same world in JSON.
 import { LbbError } from "./transport.js";
 import { agentValueKey, type AgentHost, type AgentOntology } from "./agent.js";
+import { canonicalJson } from "./agent-protocol.js";
 import { placeKind, readPlace } from "./locators.js";
 import type { Schemas } from "./types.js";
 import type {
@@ -543,15 +544,17 @@ function makeContext(engine: FakeEngine): WorkflowContext {
       const output = await effect(step);
       if (engine.kill?.at === index && engine.kill.phase === "before_save")
         throw new Killed(index, "before_save");
-      // The output is kept as JSON, as the turn record keeps it.
-      engine.saved.set(key, JSON.parse(JSON.stringify(output ?? null)));
+      // The output is kept as JSON with sorted keys, as the turn record
+      // keeps it.
+      engine.saved.set(key, JSON.parse(canonicalJson(output ?? null)));
       engine.checkpoints.delete(key);
       engine.kinds.set(key, options?.kind ?? "step");
       engine.order.push(key);
       engine.onSaved?.(key);
       if (engine.kill?.at === index && engine.kill.phase === "after_save")
         throw new Killed(index, "after_save");
-      return output;
+      // The live run gets the saved value, as the worker gives it.
+      return structuredClone(engine.saved.get(key)) as T;
     },
     async waitForSignal() {
       throw new Error("the agent step waits for no signal");
