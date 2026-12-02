@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+## 0.38.0 (2026-12-02)
+
 - A workflow step's value has its object keys in sorted order on the live run, as on a
   replay: `ctx.step` returns what the turn record saves. Code that serializes a step's value,
   such as a prompt built from it, now builds the same text in the run and in each replay.
