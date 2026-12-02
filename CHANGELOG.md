@@ -4,6 +4,12 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- A workflow step's value has its object keys in sorted order on the live run, as on a
+  replay: `ctx.step` returns what the turn record saves. Code that serializes a step's value,
+  such as a prompt built from it, now builds the same text in the run and in each replay.
+  Before, an agent `decide` that repeated after a storage failure could get a permanent
+  `409 activity_effect_conflict`. No code needs a change.
+
 - The agent keeps the title of each Review item it files within the server's 200 characters
   and the rationale within 4,000. A long title keeps the local name of the property and cuts
   the subject name with `…`. Before, a long subject name failed the turn with `400`. No code

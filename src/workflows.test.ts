@@ -361,6 +361,37 @@ test("replay reuses named results and a lost completion retries the same state/r
   assert.deepEqual(done[0].body.state, { count: 7 });
   assert.equal(calls.filter((c) => c.path.endsWith("/checkpoint")).length, 0);
 });
+test("a live step returns its value with the key order a replay reads, so serialized values match", async () => {
+  // The engine saves a step's output with sorted keys (Rust serde_json); a
+  // replay sorts what it reads all the same.
+  const saved = { é: 3, z: 4, b: 1, a: { d: [{ f: 1, e: 0 }], c: 2 } };
+  const texts: string[] = [];
+  const echo = workflow({
+    name: "counter",
+    version: "v1",
+    initialState: { count: 0 },
+    async onMessage(ctx) {
+      const value = await ctx.step("read", async () => ({
+        z: 4,
+        é: 3,
+        b: 1,
+        a: { d: [{ e: 0, f: 1 }], c: 2 },
+      }));
+      texts.push(JSON.stringify(value));
+      return { state: { count: 1 } };
+    },
+  });
+  const live = setup([task()]);
+  await new WorkflowWorker(live.client, [echo], { worker: "test" }).runOnce();
+  const replay = setup([
+    task([{ key: "read", kind: "step", output: saved, at_ms: 2 }]),
+  ]);
+  await new WorkflowWorker(replay.client, [echo], { worker: "test" }).runOnce();
+  assert.deepEqual(texts, [
+    '{"a":{"c":2,"d":[{"e":0,"f":1}]},"b":1,"z":4,"é":3}',
+    '{"a":{"c":2,"d":[{"e":0,"f":1}]},"b":1,"z":4,"é":3}',
+  ]);
+});
 test("sleeps release the worker and resume with stable effect ids and atomic continuation", async () => {
   const first = task();
   const second = task([
