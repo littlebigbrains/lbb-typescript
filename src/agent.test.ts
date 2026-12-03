@@ -744,6 +744,8 @@ test("the host runs code in one small sandbox under the step's key and reads its
   assert.equal(create.body?.template, "lbb/python");
   assert.deepEqual(create.body?.limits, { vcpus: 1, memory_mib: 1_024 });
   assert.equal(create.body?.expires_in_seconds, 120);
+  // The tool text says "no network", so the create says it too.
+  assert.equal(create.body?.network, false);
   assert.deepEqual((create.body?.run as { input?: unknown })?.input, { a: 1 });
   // One create: a lost VM does not run again in a second sandbox.
   assert.equal(calls.filter((call) => call.method === "POST").length, 1);

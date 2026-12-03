@@ -4305,7 +4305,7 @@ export interface paths {
         /** The environment's sandboxes, newest first. 409 `sandbox_not_enabled` */
         get: operations["get_v1_sandboxes"];
         put?: never;
-        /** Create a sandbox: one VM with a workspace disk and no network, from a template (`lbb/python` by default). With `run` it is the L1 shortcut: the sandbox runs `run(input, config)` once and is destroyed when the command ends; the answer holds the run (`run`) and waits for it at most `wait_ms` (0 to 30,000, default 0). A create with `run` needs an `Idempotency-Key`; a repeat answers the same record, also a `failed` one, and a new attempt needs a new key. 400 `idempotency_key_required`, 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_egress_policy_not_found` (the template names a network policy that the environment does not hold), 404 `sandbox_template_not_found`, 409 `sandbox_egress_not_available` (the template names a network policy and the sandbox backend cannot give one at all, as the Docker backend, a host that is not updated or a host with egress off: nothing is made), 409 `sandbox_template_revoked`, 409 `sandbox_not_enabled`, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default; a sandbox counts while it is starting, running, stopping or being destroyed), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; the error says `limit_source` and `retry_at`, and the same call is refused until the budget is raised or the month ends), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or its egress proxy is down or full for a template that names a network policy: nothing is made, so the same request with the same `Idempotency-Key` works later; retry after 30 seconds), 503 `sandbox_unavailable`, 503 `storage_degraded` (the template names a network policy and the policies of the environment cannot be read: nothing is made, and the same request works when they can) */
+        /** Create a sandbox: one VM with a workspace disk and, with `network`, HTTPS (port 443) to public hosts through the proxy of the host, from a template (`lbb/python` by default). With `run` it is the L1 shortcut: the sandbox runs `run(input, config)` once and is destroyed when the command ends; the answer holds the run (`run`) and waits for it at most `wait_ms` (0 to 30,000, default 0). A create with `run` needs an `Idempotency-Key`; a repeat answers the same record, also a `failed` one, and a new attempt needs a new key. 400 `idempotency_key_required`, 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_template_not_found`, 409 `sandbox_egress_not_available` (the sandbox asks for network, in `network`, in its template or by default, and the sandbox backend cannot give it at all, as the Docker backend, a host that is not updated or a host with egress off: nothing is made; pass `network: false` for a sandbox with no network), 409 `sandbox_network_disabled` (the environment has switched network off and the request does not itself say `network: false`, whatever its template or the default says: nothing is made; pass `network: false`, or ask an owner or an admin of the environment to turn network on), 409 `sandbox_template_revoked`, 409 `sandbox_not_enabled`, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default; a sandbox counts while it is starting, running, stopping or being destroyed), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; the error says `limit_source` and `retry_at`, and the same call is refused until the budget is raised or the month ends), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or its egress proxy is down or full for a sandbox that asks for network: nothing is made, so the same request with the same `Idempotency-Key` works later; retry after 30 seconds), 503 `sandbox_unavailable`, 503 `storage_degraded` (the request does not say `network: false` and the network switch of the environment cannot be read: nothing is made, and the same request works when it can) */
         post: operations["post_v1_sandboxes"];
         /** Destroy the VM and its disk. The commands that run end `cancelled` with reason `sandbox_destroyed`. A delete of a sandbox that is destroying or destroyed answers the record as it is. 404 `sandbox_not_found` */
         delete: operations["delete_v1_sandboxes"];
@@ -4462,7 +4462,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a stopped sandbox again. A resume does not move `expires_at`. A resume of a starting or running sandbox answers the sandbox as it is. 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 409 `sandbox_not_running` for a sandbox that is stopping or has ended, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; a sandbox that the budget stopped stays `stopped` with its disk, and nothing resumes it by itself), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or the egress proxy of a sandbox with a network policy is down or full: the sandbox stays `stopped` with its disk; retry after 30 seconds), 503 `sandbox_unavailable` */
+        /** Start a stopped sandbox again. A resume does not move `expires_at`. A resume of a starting or running sandbox answers the sandbox as it is. 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_not_found`, 409 `sandbox_network_disabled` (the sandbox has network and the environment switched network off: it stays `stopped` with its disk, and the same call works when an owner or an admin switches network on), 409 `sandbox_not_running` for a sandbox that is stopping or has ended, 429 `sandbox_limit_reached` (the environment has reached its running sandbox limit, 10 by default), 429 `sandbox_budget_exceeded` (the environment spent its monthly sandbox budget; a sandbox that the budget stopped stays `stopped` with its disk, and nothing resumes it by itself), 503 `sandbox_capacity_unavailable` (the sandbox host has no room, or the egress proxy of a sandbox that has network is down or full: the sandbox stays `stopped` with its disk; retry after 30 seconds), 503 `sandbox_unavailable` */
         post: operations["post_v1_sandboxes_resume"];
         delete?: never;
         options?: never;
@@ -4497,7 +4497,7 @@ export interface paths {
         /** The saved templates of the environment, newest version first. A name resolves to its newest version; each save of a name is a version with its own id. The base templates LBB publishes are read by id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`). 409 `sandbox_not_enabled` */
         get: operations["get_v1_sandboxes_templates"];
         put?: never;
-        /** Save a template: a base template, the `run` code (64 KiB), limits, a command timeout and a default config. Each call writes a new immutable version with a new `sbt_` id, and the name then resolves to it. `files` are Files from their named source graphs (`{path, source_graph, source_sha256}`, 64 at most and 16 MiB together): the server copies them into `/workspace` when a sandbox of the template first starts, before the sandbox is `running`. A file the graph does not hold is refused with 404 `file_not_found`; a path outside `/workspace` with 400 `sandbox_path_invalid`. `egress` names a network policy of the environment by its `policy` name; a template never holds hosts, and the policy is read again when a sandbox is created. The optional `Idempotency-Key` makes a repeat answer the same version; the same key with another body answers 409 `idempotency_conflict`. 400 `sandbox_egress_invalid` (the policy name is not valid), 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 404 `sandbox_egress_policy_not_found` (the environment holds no policy of that name), 409 `sandbox_not_enabled`, 503 `storage_degraded` (the network policies of the environment cannot be read; the same request works when they can) */
+        /** Save a template: a base template, the `run` code (64 KiB), limits, a command timeout and a default config. Each call writes a new immutable version with a new `sbt_` id, and the name then resolves to it. `files` are Files from their named source graphs (`{path, source_graph, source_sha256}`, 64 at most and 16 MiB together): the server copies them into `/workspace` when a sandbox of the template first starts, before the sandbox is `running`. A file the graph does not hold is refused with 404 `file_not_found`; a path outside `/workspace` with 400 `sandbox_path_invalid`. `network` says whether a sandbox of the template has network: HTTPS to public hosts through the proxy of the host. Left out, the default of the server applies. A create may overrule it, and the choice is read again when a sandbox is created. The optional `Idempotency-Key` makes a repeat answer the same version; the same key with another body answers 409 `idempotency_conflict`. 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 409 `sandbox_not_enabled` */
         post: operations["post_v1_sandboxes_templates"];
         delete?: never;
         options?: never;
@@ -20838,7 +20838,10 @@ export interface components {
             returned: number;
             total: number;
         };
-        /** @description A sandbox: one VM with a workspace disk and no network. */
+        /**
+         * @description A sandbox: one VM with a workspace disk and, if it was made with `network`, HTTPS to public
+         *     hosts through the proxy of the host.
+         */
         Sandbox: {
             /**
              * Format: int64
@@ -20910,6 +20913,12 @@ export interface components {
             metadata: {
                 [key: string]: string;
             };
+            /**
+             * @description Whether the sandbox has network: HTTPS to public hosts through the proxy of the host. It
+             *     is what the sandbox was made with, and it never changes. A server before the network
+             *     switch does not send it: a client that reads an older server finds the field absent.
+             */
+            network?: boolean;
             /** @description `sandbox`. */
             object: string;
             owner?: null | components["schemas"]["SandboxOwner"];
@@ -21260,6 +21269,21 @@ export interface components {
             metadata?: {
                 [key: string]: string;
             } | null;
+            /**
+             * @description Network for this sandbox. `true`: HTTPS (port 443) to any public host name, through the
+             *     proxy of the host; private, loopback, link-local and internal addresses stay blocked, and
+             *     the proxy counts the bytes and limits the connections. `false`: no network. Left out: the template
+             *     decides, and a template that does not say gets the default of the server: on where the
+             *     server gives network by default (a hosted cell with egress on), off otherwise (the Docker
+             *     backend, a cell with egress off). A create whose request does not say `false` is refused when
+             *     the environment has switched network off (409 `sandbox_network_disabled`), whatever the
+             *     template says. A create that asks for network is refused when the host
+             *     cannot give it (409 `sandbox_egress_not_available`, or the retryable 503
+             *     `sandbox_capacity_unavailable`). Nothing is made then, and a sandbox never starts with less
+             *     network than it asked for. The sandbox keeps what it got: a later change of the template
+             *     or of the environment never changes a sandbox that exists.
+             */
+            network?: boolean | null;
             run?: null | components["schemas"]["SandboxRunRequest"];
             /** @description A template name (its newest version) or id; `lbb/python` by default. */
             template?: string | null;
@@ -21295,54 +21319,47 @@ export interface components {
             settled_nano: number;
         };
         /**
-         * @description The network policy a sandbox was made with: its name and the rules as they
-         *     were when the sandbox was created. A later change or removal of the policy
-         *     never changes this. Absent when the template names no policy. A create that
-         *     would give a sandbox one needs a host that can enforce it. If the backend
-         *     cannot, it answers 409 `sandbox_egress_not_available`. That is the Docker
-         *     backend, a host that is not updated, or a host with egress off. If the proxy
-         *     of the host is down or full, it answers 503 `sandbox_capacity_unavailable`.
-         *     Both make nothing, and the 503 request works later.
+         * @description The allow-list of hosts that a sandbox made before the network switch was given. **Retired:**
+         *     a sandbox now has network on or off (`network`), and no sandbox gets a list of hosts any more.
+         *     A sandbox that already holds one keeps it until it ends, and shows it here. It is absent for
+         *     every other sandbox, also for a sandbox that has network on.
          */
         SandboxEgress: {
-            /**
-             * @description The exact host names the sandbox may reach, on port 443 only: the hosts of
-             *     the policy and of its presets, sorted, with no duplicate. This is text that
-             *     an owner wrote, shown as it is.
-             */
+            /** @description The exact host names the sandbox may reach, on port 443 only, sorted, with no duplicate. */
             hosts: string[];
             limits: components["schemas"]["SandboxEgressLimits"];
             /** @description The name of the policy the template gave. */
             policy: string;
         };
         /**
-         * @description The limits of a sandbox's network policy, as the sandbox holds them. A policy
-         *     that names no value gets the default of the server.
+         * @description The limits of the network of a sandbox, as the sandbox holds them: its budgets at the proxy
+         *     of the host. A sandbox that has network gets the defaults of the server, and the record keeps
+         *     them, so a later change of a default never changes a sandbox that exists.
          */
         SandboxEgressLimits: {
             /**
              * Format: int32
-             * @description Connections open at once. 16.
+             * @description Connections open at once.
              */
             max_concurrent: number;
             /**
              * Format: int32
-             * @description Connections in the life of the sandbox. 2,000.
+             * @description Connections in the life of the sandbox.
              */
             max_connections: number;
             /**
              * Format: int64
-             * @description Bytes the sandbox may receive in its life. Default 1 GiB, at most 8 GiB.
+             * @description Bytes the sandbox may receive in its life.
              */
             max_down_bytes: number;
             /**
              * Format: int32
-             * @description New connections in any one second. 8.
+             * @description New connections in any one second.
              */
             max_new_per_second: number;
             /**
              * Format: int64
-             * @description Bytes the sandbox may send in its life. Default 8 MiB, at most 64 MiB.
+             * @description Bytes the sandbox may send in its life.
              */
             max_up_bytes: number;
         };
@@ -21681,7 +21698,6 @@ export interface components {
              * @description When this version was saved, Unix seconds.
              */
             created: number;
-            egress?: null | components["schemas"]["SandboxTemplateEgress"];
             /** @description Files copied into `/workspace`. */
             files?: components["schemas"]["SandboxTemplateFile"][];
             /** @description `sbt_`, an opaque id. */
@@ -21690,6 +21706,13 @@ export interface components {
             limits: components["schemas"]["SandboxLimits"];
             /** @description The name a create resolves to its newest version. */
             name: string;
+            /**
+             * @description Whether a sandbox of this template has network: HTTPS to public hosts through the proxy of
+             *     the host. Absent when the template does not say: the default of the server applies, which
+             *     is on where the server gives network by default (a hosted cell with egress on) and off
+             *     otherwise. A create may overrule it with its own `network`.
+             */
+            network?: boolean | null;
             /** @description `sandbox_template`. */
             object: string;
             /**
@@ -21717,7 +21740,6 @@ export interface components {
             code?: string | null;
             /** @description The default config, JSON of 1 MiB at most. */
             config?: unknown;
-            egress?: null | components["schemas"]["SandboxTemplateEgress"];
             /**
              * @description Files copied from their named source graphs into `/workspace` when a sandbox of
              *     this template first starts. See [`SandboxTemplateFile`].
@@ -21727,23 +21749,17 @@ export interface components {
             /** @description 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, not starting with `lbb/`. */
             name: string;
             /**
+             * @description Whether a sandbox of this template has network: `true` is HTTPS to any public host name
+             *     through the proxy of the host, and `false` is no network. Left out: the template does not
+             *     say, and the default of the server applies. A create may overrule it. See
+             *     [`SandboxCreateRequest::network`].
+             */
+            network?: boolean | null;
+            /**
              * Format: int64
              * @description The default command timeout, 1 to 3,600,000 milliseconds.
              */
             timeout_ms?: number | null;
-        };
-        /**
-         * @description The network policy a template names. A template never holds hosts: an owner
-         *     or an admin writes the policies of an environment, and a template only names
-         *     one. The template version is immutable, so the name is too. The policy is read
-         *     again when a sandbox is created, and the sandbox keeps what it read.
-         */
-        SandboxTemplateEgress: {
-            /**
-             * @description The name of a network policy of the environment: 1 to 64 of `a-z`, `0-9`,
-             *     `.`, `_` and `-`, starting with a letter or a digit.
-             */
-            policy: string;
         };
         /**
          * @description A file a template copies into `/workspace` when a sandbox of the template

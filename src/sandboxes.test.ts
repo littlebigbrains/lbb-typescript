@@ -61,6 +61,8 @@ function service(): Service {
     kind: body.run ? "run" : "sandbox",
     template: { id: "sbt_lbb_python", name: body.template ?? "lbb/python" },
     limits: { vcpus: 1, memory_mib: 1024, disk_mib: 4096 },
+    // The stand-in is a hosted cell: a create that says nothing gets network.
+    network: body.network ?? true,
     auto_stop_seconds: 300,
     expires_at: 1_793_178_000,
     owner: null,
@@ -306,6 +308,10 @@ function service(): Service {
             limits: { vcpus: 1, memory_mib: 1024, disk_mib: 4096 },
             timeout_ms: call.body?.timeout_ms ?? 60_000,
             config: call.body?.config ?? null,
+            // A template says network only when it was saved with it.
+            ...(call.body?.network === undefined
+              ? {}
+              : { network: call.body.network }),
             revoked: false,
           },
         };
@@ -1321,6 +1327,103 @@ test("the namespace lists, retrieves and saves templates with the filters of the
   await lbb.sandboxes.templates.list({ limit: 2 });
   await lbb.sandboxes.templates.retrieve("sbt_lbb_python");
   assert.equal(host.calls.at(-1)!.query.get("id"), "sbt_lbb_python");
+});
+
+// ---- network: on or off, never a list of hosts ----------------------------------------
+
+test("a create, a run and a template send network only when it is set", async () => {
+  const host = service();
+  const lbb = clientOf(host.fetch);
+
+  // Nothing set: the field is not in the body, so the template and the server decide.
+  await lbb.sandboxes.create({ template: "lbb/python" });
+  assert.equal("network" in host.calls.at(-1)!.body!, false);
+  await lbb.sandboxes.run({ code: CODE, input: [1] });
+  assert.equal("network" in host.calls.at(-1)!.body!, false);
+  await lbb.sandboxes.templates.create({ name: "plain", code: CODE });
+  assert.equal("network" in host.calls.at(-1)!.body!, false);
+
+  // On and off are both sent: `false` is a choice, not a missing value.
+  const kept = await lbb.sandboxes.create({ network: true });
+  assert.equal(host.calls.at(-1)!.body!.network, true);
+  assert.equal(kept.record.network, true);
+  const closed = await lbb.sandboxes.create({ network: false });
+  assert.equal(host.calls.at(-1)!.body!.network, false);
+  assert.equal(closed.record.network, false);
+
+  await lbb.sandboxes.run({ code: CODE, input: [1], network: false });
+  assert.equal(host.calls.at(-1)!.path, "/v1/sandboxes");
+  assert.equal(host.calls.at(-1)!.body!.network, false);
+  await lbb.sandboxes.run({ template: "fetch", input: {}, network: true });
+  assert.equal(host.calls.at(-1)!.body!.network, true);
+
+  const off = await lbb.sandboxes.templates.create({
+    name: "offline",
+    code: CODE,
+    network: false,
+  });
+  assert.equal(host.calls.at(-1)!.path, "/v1/sandboxes/templates");
+  assert.deepEqual(host.calls.at(-1)!.body, {
+    name: "offline",
+    code: CODE,
+    network: false,
+  });
+  assert.equal(off.network, false);
+  const on = await lbb.sandboxes.templates.create({
+    name: "online",
+    code: CODE,
+  });
+  assert.equal(
+    on.network,
+    undefined,
+    "a template that never set it says nothing",
+  );
+});
+
+test("scoped passes network to the create it makes", async () => {
+  const host = service();
+  const lbb = clientOf(host.fetch);
+  await lbb.sandboxes.scoped({ network: false }, async (box) => {
+    assert.equal(box.record.network, false);
+  });
+  const create = host.calls.find(
+    (call) => call.method === "POST" && call.path === "/v1/sandboxes",
+  )!;
+  assert.equal(create.body!.network, false);
+});
+
+test("the refusals of network reach the caller whole", async () => {
+  const host = service();
+  const lbb = clientOf(host.fetch);
+  let code = "";
+  host.respond((call) =>
+    call.method === "POST" && call.path === "/v1/sandboxes"
+      ? {
+          status: 409,
+          body: {
+            error: {
+              type: "conflict_error",
+              code,
+              message: "nothing was made",
+            },
+          },
+        }
+      : undefined,
+  );
+  for (const refused of [
+    "sandbox_network_disabled",
+    "sandbox_egress_not_available",
+    "sandbox_template_network_unset",
+  ]) {
+    code = refused;
+    await assert.rejects(
+      lbb.sandboxes.create({}),
+      (error: unknown) =>
+        error instanceof LbbError &&
+        error.status === 409 &&
+        error.code === refused,
+    );
+  }
 });
 
 // ---- the examples of the guide, run ---------------------------------------------------

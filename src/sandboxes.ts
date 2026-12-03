@@ -1,6 +1,8 @@
 // Sandboxes (`/v1/sandboxes*`): isolated code runs. A sandbox is a VM-like
-// workspace with a disk and no network; LBB keeps the records of what ran, on
-// which inputs, with which result.
+// workspace with a disk. It has network (HTTPS to public hosts, through a proxy)
+// when `network` says so, or when it says nothing and the server gives network by
+// default; the sandbox, its template or the environment can turn it off. LBB keeps
+// the records of what ran, on which inputs, with which result.
 //
 // One resource on three levels in this SDK, and the same records on each:
 //
@@ -142,6 +144,27 @@ export interface SandboxSpec extends CallOptions {
   expiresInSeconds?: number;
   /** At most 16 keys of 40 characters, with values of 500. */
   metadata?: Record<string, string>;
+  /**
+   * Network for this sandbox. `true`: HTTPS (port 443) to any public host name,
+   * through the proxy of the host. A program must honor `HTTPS_PROXY`, which
+   * the sandbox sets for its commands. Private, loopback, link-local and
+   * internal addresses stay blocked. `false`: no network. Left out: the
+   * template decides, and a template that does not say gets the default of the
+   * server (on where the server gives network by default, off otherwise).
+   *
+   * When an owner or an admin switched network off for the environment, every
+   * create that does not pass `network: false` here answers
+   * `409 sandbox_network_disabled`, also when its template says no network.
+   * Pass `network: false`, or ask an owner. A template that was saved with a
+   * retired network policy answers `409 sandbox_template_network_unset` to a
+   * create that does not pass `network`: pass it, or save the template again
+   * with `network`. A create that asks for network
+   * answers `409 sandbox_egress_not_available` when the server cannot give
+   * network at all (retrying does not help), and the retryable
+   * `503 sandbox_capacity_unavailable` when it cannot right now. Nothing is made
+   * then. The sandbox keeps what it got: `sandbox.network` says it.
+   */
+  network?: boolean;
 }
 
 /** The function a `run` calls: `run(input, config)`. */
@@ -269,6 +292,13 @@ export interface SandboxTemplateSpec extends CallOptions {
   commandTimeoutMs?: number;
   /** The default config of a `run`. */
   config?: unknown;
+  /**
+   * Whether a sandbox of this template has network: `true` is HTTPS to public
+   * hosts through the proxy of the host, `false` is none. A create may overrule
+   * it with its own `network`. Left out: the default of the server applies, and
+   * the record shows no `network`.
+   */
+  network?: boolean;
 }
 
 function limitsBody(
@@ -336,6 +366,7 @@ function createBody(spec: SandboxSpec): Schemas["SandboxCreateRequest"] {
     auto_stop_seconds: spec.autoStopSeconds,
     expires_in_seconds: spec.expiresInSeconds,
     metadata: spec.metadata,
+    network: spec.network,
   };
 }
 
@@ -709,6 +740,7 @@ export class SandboxTemplatesNamespace {
       limits: limitsBody(spec.limits),
       timeout_ms: spec.commandTimeoutMs,
       config: spec.config,
+      network: spec.network,
     };
     return this.client.request("POST", "/v1/sandboxes/templates", {
       ...callOptions(spec),
