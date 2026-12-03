@@ -14107,7 +14107,7 @@ export interface components {
          * @description Who serves the model.
          * @enum {string}
          */
-        ManagedModelProvider: "openrouter" | "modal" | "typesafe" | "mock" | "anthropic";
+        ManagedModelProvider: "openrouter" | "modal" | "typesafe" | "mock" | "anthropic" | "google";
         /**
          * @description What a managed model is used for.
          * @enum {string}
