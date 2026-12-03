@@ -199,12 +199,15 @@ export function lbbAgentHost(
     async runCode(request, runOptions) {
       // SB-6: one sandbox for each call, sized and timed as the server's limits
       // of an agent turn (1 vCPU, 1 GiB, 120 s), with no second run after a
-      // lost VM: a call makes one sandbox.
+      // lost VM: a call makes one sandbox. The tool says "no network" to the
+      // model and the pin of a run holds that text, so the sandbox asks for
+      // none: a default of network on never reaches this call.
       const ran = await client.sandboxes.run({
         template: "lbb/python",
         code: request.code,
         input: request.input,
         limits: { vcpus: 1, memoryMib: 1_024 },
+        network: false,
         expiresInSeconds: 120,
         commandTimeoutMs: RUN_CODE_COMMAND_MS,
         waitMs: 30_000,
