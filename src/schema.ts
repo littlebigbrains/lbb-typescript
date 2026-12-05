@@ -1296,6 +1296,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/graph/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Beta, may change without notice. The read change feed of a graph that stores RDF statements: the net statements added and removed by the commits after `since`, through the head, as N-Triples. The server keeps no state for the caller, which keeps `graph_epoch` and `through` as its position. 409 `changes_unavailable`: take a snapshot (`GET /v1/graph/changes/snapshot`). 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `changes_since_beyond_head`, 400 `changes_require_rdf_native`. Blank node labels hold only within one answer */
+        get: operations["get_v1_graph_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/graph/changes/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Beta, may change without notice. The whole graph at its head as streamed N-Triples, the start of a copy that the change feed (`GET /v1/graph/changes`) then keeps current. The headers `Lbb-Graph-Epoch`, `Lbb-Commit-Seq` and `Lbb-Shapes-Revision` (absent without active shapes) give the copy's position. The body ends with the comment line `# lbb-snapshot-complete statements=<n>`; a body without it is incomplete and is discarded. 400 `changes_require_rdf_native` */
+        get: operations["get_v1_graph_changes_snapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/graph/commit": {
         parameters: {
             query?: never;
@@ -11182,6 +11216,73 @@ export interface components {
             relations: components["schemas"]["CardRelation"][];
             snapshot_token: string;
             types: components["schemas"]["CardType"][];
+        };
+        /**
+         * @description The answer of `GET /v1/graph/changes`. The device keeps `graph_epoch` and
+         *     `through` as its position.
+         *
+         *     When `up_to_date` is `true` there is nothing to apply, and `through` equals
+         *     `since`. Otherwise `additions` and `removals` are the net changes of the
+         *     commits `(since, through]`: a statement is in at most one of them, and
+         *     removing a statement the copy lacks, or adding one it holds, changes
+         *     nothing.
+         */
+        GraphChangesResponse: {
+            /**
+             * Format: int64
+             * @description The number of statements in `additions`. Absent when `up_to_date`.
+             */
+            addition_count?: number | null;
+            /**
+             * @description The statements to add, as N-Triples, one per line. Absent when
+             *     `up_to_date`.
+             */
+            additions?: string | null;
+            /**
+             * Format: int64
+             * @description The incarnation of the graph. A graph that was deleted and created
+             *     again has a new epoch, and a copy of the old one is discarded.
+             */
+            graph_epoch: number;
+            /**
+             * Format: int64
+             * @description The newest commit of the graph.
+             */
+            head_commit_seq: number;
+            /**
+             * Format: int64
+             * @description The newest commit the published generation holds. Search and eventual
+             *     reads answer from it, so it can be behind the feed.
+             */
+            published_commit_seq: number;
+            /**
+             * Format: int64
+             * @description The number of statements in `removals`. Absent when `up_to_date`.
+             */
+            removal_count?: number | null;
+            /**
+             * @description The statements to remove, as N-Triples, one per line. Absent when
+             *     `up_to_date`.
+             */
+            removals?: string | null;
+            /**
+             * Format: int64
+             * @description The version of the graph's active SHACL shapes, the `shapes_version`
+             *     of `GET /v1/schema`; `null` when the graph has none. It is not part of
+             *     the changes: a device reads the shapes again when it differs.
+             */
+            shapes_revision?: number | null;
+            /**
+             * Format: int64
+             * @description The `since` of the request.
+             */
+            since: number;
+            /**
+             * Format: int64
+             * @description The commit the copy is at after it applies this answer.
+             */
+            through: number;
+            up_to_date: boolean;
         };
         /** @description The commit of a moment (`GET /v1/graph/commit-at`). */
         GraphCommitAtResponse: {
@@ -40377,6 +40478,294 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphActivityResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_graph_changes: {
+        parameters: {
+            query: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The commit the caller's copy is at; 0 for a caller with no copy */
+                since: string;
+                /** @description The graph epoch of the caller's copy; another epoch of the graph answers 409 `graph_epoch_changed` */
+                epoch?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphChangesResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_graph_changes_snapshot: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The graph as N-Triples, ending with the completion comment line */
+            200: {
+                headers: {
+                    /** @description The commit the snapshot holds */
+                    "Lbb-Commit-Seq"?: number;
+                    /** @description The graph epoch of the snapshot */
+                    "Lbb-Graph-Epoch"?: number;
+                    /** @description The version of the active SHACL shapes; absent when the graph has none */
+                    "Lbb-Shapes-Revision"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/n-triples": string;
                 };
             };
             /** @description Bad request */
