@@ -14465,6 +14465,11 @@ export interface components {
              */
             ttl_ms: number;
         };
+        /**
+         * @description The currency of the account that pays.
+         * @enum {string}
+         */
+        ModelBudgetCurrency: "eur" | "usd";
         /** @description The spend of one day (UTC). */
         ModelBudgetDay: {
             /** Format: int64 */
@@ -14532,6 +14537,33 @@ export interface components {
             model: string;
             provider: string;
         };
+        /**
+         * @description How to show a model amount in the currency of the account: the amount in
+         *     US dollars of base cost, times `micros_per_usd` / 1000000, plus
+         *     `markup_percent`. For display only: every figure of the answer, every
+         *     budget and every check stays in millionths of a US dollar of base cost.
+         */
+        ModelBudgetMoney: {
+            basis: components["schemas"]["ModelBudgetMoneyBasis"];
+            currency: components["schemas"]["ModelBudgetCurrency"];
+            /**
+             * Format: int32
+             * @description What a charge adds to the base cost, in percent: 10 under a contract
+             *     with model terms, else 0.
+             */
+            markup_percent: number;
+            /**
+             * Format: int64
+             * @description Millionths of `currency` for one US dollar of base cost. 1000000 for
+             *     US dollars.
+             */
+            micros_per_usd: number;
+        };
+        /**
+         * @description Where the conversion of `money` comes from.
+         * @enum {string}
+         */
+        ModelBudgetMoneyBasis: "contract" | "offer" | "usd";
         /** @description A way the answer is partial. */
         ModelBudgetPartial: {
             /**
@@ -14580,6 +14612,7 @@ export interface components {
              * @description The limit minus the spend, never below 0. Null when there is no limit.
              */
             left_micro_usd?: number | null;
+            money?: null | components["schemas"]["ModelBudgetMoney"];
             /** @description `yyyy-mm` (UTC). */
             month: string;
             /** @description The months that have a record, oldest first. */
