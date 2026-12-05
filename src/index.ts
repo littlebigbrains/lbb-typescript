@@ -38,7 +38,6 @@ export type {
 export type { components, paths, operations } from "./schema.js";
 export * as starters from "./starters.js";
 export { baseTerms } from "./bases.js";
-export type { CdcNamespace } from "./cdc.js";
 export type { RecordsNamespace, RecordCommitOptions } from "./records.js";
 export { LbbRecordCommitOutcomeError } from "./records.js";
 export type {
@@ -215,21 +214,6 @@ export type {
 } from "./triggered-workflows.js";
 export type {
   IntegrationsNamespace,
-  IntegrationCdcAction,
-  IntegrationCdcAlertCode,
-  IntegrationCdcAlerts,
-  IntegrationCdcAlertsAnswer,
-  IntegrationCdcMuteAlertsOptions,
-  IntegrationCdcApprovalOptions,
-  IntegrationCdcReviewAnswer,
-  IntegrationCdcDiscoveryAnswer,
-  IntegrationCdcDiscoverOptions,
-  IntegrationCdcCancelDiscoveryOptions,
-  IntegrationCdcControlAnswer,
-  IntegrationCdcControlOptions,
-  IntegrationCdcOperation,
-  IntegrationCdcOverview,
-  IntegrationCdcStatusAnswer,
   IntegrationAcceptOptions,
   IntegrationAcceptResult,
   IntegrationConfig,

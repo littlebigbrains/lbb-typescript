@@ -4,6 +4,15 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- **Removed: PostgreSQL CDC** (breaking). Little Big Brain no longer offers change data
+  capture. Gone are `client.cdc`, the `CdcNamespace` type, the `cdc*` methods of
+  `client.integrations` (`cdcOverview`, `cdcDiscovery`, `cdcDiscover`,
+  `cdcReviewDiscovery`, `cdcApproveDiscovery`, `cdcCancelDiscovery`, `cdcStatus`,
+  `cdcMuteAlerts`, `cdcControl`), the `IntegrationCdc*` types and the `Cdc*` schema
+  types. The server routes are gone. Remove the calls; there is no replacement method.
+  The feature value `cdc_plan` stays in `ModelActivityFeature` for stored rows.
+  Nothing records it now.
+
 - `modelBudget()` answers `money`: how to show the model amounts in the currency of the
   account (`currency`, `micros_per_usd`, `markup_percent`, `basis`: `contract`, `offer` or
   `usd`). For display only: the budget and the spend stay in millionths of a US dollar of

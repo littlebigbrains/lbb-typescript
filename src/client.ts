@@ -1,7 +1,6 @@
 import { WorkflowNamespace } from "./workflows.js";
 import { checkedDemoRunResponse, checkedLegacyDemoRun } from "./demo.js";
 import { checkedCurrentStatus } from "./status.js";
-import { CdcNamespace } from "./cdc.js";
 import { RecordsNamespace } from "./records.js";
 import { FilesNamespace } from "./files.js";
 import { SandboxesNamespace } from "./sandboxes.js";
@@ -371,7 +370,6 @@ export class LbbClient {
   readonly catalog: CatalogNamespace;
   readonly access: AccessNamespace;
   readonly workflows: WorkflowNamespace;
-  readonly cdc: CdcNamespace;
   /** Hosted integrations for your end customers, at `integrationsUrl`. */
   readonly integrations: IntegrationsNamespace;
 
@@ -449,7 +447,6 @@ export class LbbClient {
     this.catalog = new CatalogNamespace(this);
     this.access = new AccessNamespace(this);
     this.workflows = new WorkflowNamespace(this);
-    this.cdc = new CdcNamespace(this);
     this.integrations = new IntegrationsNamespace(this);
   }
 
