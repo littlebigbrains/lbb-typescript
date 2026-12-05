@@ -804,6 +804,11 @@ export class EvalsNamespace {
 export interface ModelCallListOptions extends CallOptions {
   /** Only the calls of one job. */
   job?: Schemas["ModelJob"];
+  /** `failed` keeps the calls with `ok: false`, `ok` the others. */
+  outcome?: "failed" | "ok";
+  /** Only the calls that count under one workflow. `@activities`: the
+   * activity calls of no named workflow. */
+  workflow?: string;
   /** The newest day of the page, `yyyy-mm-dd` (UTC). Default: today, or the
    * day of `after`. A page reads back at most 31 days. */
   day?: string;
@@ -952,10 +957,11 @@ export class ChecksNamespace {
   calls(
     options: ModelCallListOptions = {},
   ): Promise<Schemas["ModelCallListResponse"]> {
-    const { job, day, checked, after, limit, ...opts } = options;
+    const { job, outcome, workflow, day, checked, after, limit, ...opts } =
+      options;
     return this.client.request("GET", "/v1/models/calls", {
       ...opts,
-      query: { job, day, checked, after, limit },
+      query: { job, outcome, workflow, day, checked, after, limit },
     });
   }
 

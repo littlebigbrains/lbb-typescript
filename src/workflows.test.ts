@@ -742,6 +742,42 @@ test("environmentSummary reads the environment summary route", async () => {
   assert.equal(seen[0]?.url.pathname, "/v1/workflows/environment/summary");
 });
 
+test("environmentTriggered reads a page of the environment's workflows", async () => {
+  const seen: { method?: string; url: URL }[] = [];
+  const client = new LbbClient({
+    baseUrl: "http://localhost:7400",
+    maxRetries: 0,
+    fetch: async (input, init) => {
+      seen.push({ method: init?.method, url: new URL(input) });
+      return new Response(
+        JSON.stringify({
+          object: "list",
+          data: [],
+          has_more: false,
+          unread: [{ graph_id: "main", reason: "timeout" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    },
+  });
+  const page = await client.workflows.environmentTriggered({
+    cursor: "alpha",
+    limit: 50,
+  });
+  assert.equal(page.unread[0]?.reason, "timeout");
+  assert.equal(seen[0]?.method, "GET");
+  assert.equal(seen[0]?.url.pathname, "/v1/workflows/environment/triggered");
+  assert.equal(seen[0]?.url.searchParams.get("cursor"), "alpha");
+  assert.equal(seen[0]?.url.searchParams.get("limit"), "50");
+  assert.equal(seen[0]?.url.searchParams.has("observed_writes"), false);
+  // The observed writes are asked for, on this list and on the named one.
+  await client.workflows.environmentTriggered({ observedWrites: true });
+  assert.equal(seen[1]?.url.searchParams.get("observed_writes"), "true");
+  await client.workflows.named.list({ observedWrites: true });
+  assert.equal(seen[2]?.url.pathname, "/v1/workflows/named");
+  assert.equal(seen[2]?.url.searchParams.get("observed_writes"), "true");
+});
+
 test("durable signal wait releases the worker and resumes from the received checkpoint", async () => {
   const resolved = {
     key: "review",
