@@ -2861,7 +2861,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The graph's model call log, newest first: every call LBB made for its own work (rerank, route, rewrite, fit, propose, label, embed, answer, ask) with its model, whether it was sampled for a check, and the brief of its check. Walks back day by day from `day` (or the day of `after`), up to 31 days, until the page fills */
+        /** The graph's model call log, newest first: every call LBB made for its own work (rerank, route, rewrite, fit, propose, label, embed, answer, ask) with its model, whether it was sampled for a check, and the brief of its check. Walks back day by day from `day` (or the day of `after`), up to 31 days, until the page fills. `outcome` keeps the failed calls or the others, `workflow` the calls of one workflow */
         get: operations["get_v1_models_calls"];
         put?: never;
         post?: never;
@@ -4978,6 +4978,23 @@ export interface paths {
         };
         /** What the environment's graphs have waiting, in counts: graphs with work, graphs due, graphs only watching, graphs and instances that are blocked, graphs with a full inbox, the oldest message of an instance that asks for a person, and the 50 oldest graphs that ask. `state` is `off` while this server does not keep the environment ready index, `building` until the backfill of the graphs that had work before it is done (no counts: a count that is too low is worse than none), and `ready` after. It reads at most 64 ready and 64 attention shards (a HEAD each, a GET for a shard that changed) and no graph; a node reuses the answer for one poll interval. It does not say how many turns run. An environment read; the graph scope is not used */
         get: operations["get_v1_workflows_environment_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workflows/environment/triggered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every workflow with a trigger of the environment's graphs, one page over many graphs, ordered by graph, starter and name. A row holds the graph, the starter, the target, the triggers (a watch names its class and fields), the owned outputs, the status of `/v1/workflows/triggered` (`blocked`, `pending`, `lag_commits`, `running`, `spend`, `budget_usd_per_month`; `outputs` is absent) and the newest kept run. A page holds at most `limit` workflows and reads at most 50 graphs, each within 4 s and the page within 12 s. A graph that fails or does not answer in time is named in `unread` and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used */
+        get: operations["get_v1_workflows_environment_triggered"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16450,6 +16467,7 @@ export interface components {
             name: string;
             /** @description `workflow`. */
             object?: string;
+            observed_writes?: null | components["schemas"]["WorkflowObservedWrites"];
             /**
              * @description What a turn of a shard that failed for good does: absent while
              *     `block`.
@@ -25513,6 +25531,7 @@ export interface components {
             gate?: null | components["schemas"]["WorkflowGate"];
             gate_calibration?: null | components["schemas"]["WorkflowGateCalibration"];
             name: string;
+            observed_writes?: null | components["schemas"]["WorkflowObservedWrites"];
             owns?: components["schemas"]["WorkflowOwns"];
             params?: unknown;
             /** @description The starter workflow's catalog id, without the version. */
@@ -25531,6 +25550,69 @@ export interface components {
             /** Format: int64 */
             target_seq: number;
         };
+        /** @description What stops a triggered workflow now (`TriggeredWorkflowStatus::blocked`). */
+        TriggeredWorkflowBlock: {
+            budget?: null | components["schemas"]["TriggeredWorkflowBlockBudget"];
+            /**
+             * Format: int64
+             * @description When LBB tries again by itself, in milliseconds since the Unix
+             *     epoch. Absent when it needs a person, or no time is set.
+             */
+            clears_at_ms?: number | null;
+            /**
+             * @description One or two plain sentences the server wrote. It holds no text of the
+             *     error; `last_error` does.
+             */
+            message: string;
+            reason: components["schemas"]["TriggeredWorkflowBlockReason"];
+            /**
+             * Format: int64
+             * @description Since when, in milliseconds since the Unix epoch. For a failure that
+             *     repeats, the latest one.
+             */
+            since_ms?: number | null;
+            /**
+             * Format: int64
+             * @description The turn of `workflow_id` that cannot go on.
+             */
+            turn?: number | null;
+            /**
+             * @description The engine instance that cannot go on, when one turn or shard is the
+             *     cause.
+             */
+            workflow_id?: string | null;
+        };
+        /** @description The budget that stopped the work, as it is now. */
+        TriggeredWorkflowBlockBudget: {
+            /**
+             * Format: int64
+             * @description The limit of the month, in millionths of a US dollar. Absent when
+             *     the server cannot name it.
+             */
+            limit_micro_usd?: number | null;
+            /**
+             * Format: int64
+             * @description The first millisecond of the next month (UTC), since the Unix epoch.
+             */
+            resets_at_ms: number;
+            scope: components["schemas"]["TriggeredWorkflowBudgetScope"];
+            /**
+             * Format: int64
+             * @description The spend of the month that counts against the limit, in millionths
+             *     of a US dollar. Absent when the server cannot name it.
+             */
+            spent_micro_usd?: number | null;
+        };
+        /**
+         * @description Why a triggered workflow cannot go on now (`TriggeredWorkflowBlock`).
+         * @enum {string}
+         */
+        TriggeredWorkflowBlockReason: "budget" | "storage" | "unavailable" | "paused" | "error";
+        /**
+         * @description Which budget stopped the work.
+         * @enum {string}
+         */
+        TriggeredWorkflowBudgetScope: "workflow" | "environment";
         /** @description `DELETE /v1/workflows/triggered`. */
         TriggeredWorkflowDeleteResponse: {
             deleted: boolean;
@@ -25669,6 +25751,7 @@ export interface components {
         /** @description The one status shape every triggered workflow reports. */
         TriggeredWorkflowStatus: {
             backfill?: null | components["schemas"]["TriggeredWorkflowBackfill"];
+            blocked?: null | components["schemas"]["TriggeredWorkflowBlock"];
             /** Format: double */
             budget_usd_per_month?: number | null;
             /** @description Work counters, by name (`entries`, `instances`, `kept`, `sent_messages`, …). */
@@ -26223,6 +26306,77 @@ export interface components {
              */
             oldest_waiting_message_at_ms?: number | null;
         };
+        /**
+         * @description `GET /v1/workflows/environment/triggered`: ordered by graph, then
+         *     starter, then name.
+         */
+        WorkflowEnvironmentList: {
+            data: components["schemas"]["WorkflowEnvironmentRow"][];
+            /**
+             * @description More graphs or more workflows follow. A page can hold no workflow
+             *     and still say so.
+             */
+            has_more: boolean;
+            /** @description Pass as `cursor` for the next page; absent on the last page. */
+            next_cursor?: string | null;
+            /** @description `list`. */
+            object: string;
+            /**
+             * @description The graphs this page covers and could not read. Their workflows are
+             *     unknown, not none; the cursor has passed them. Read one with
+             *     `GET /v1/workflows/triggered?graph=`.
+             */
+            unread: components["schemas"]["WorkflowEnvironmentUnread"][];
+        };
+        /** @description One workflow with a trigger on one graph of the environment. */
+        WorkflowEnvironmentRow: {
+            created_at?: string | null;
+            graph_id: string;
+            last_run?: null | components["schemas"]["WorkflowEnvironmentRun"];
+            /** @description The workflow's name, unique on its graph for its starter. */
+            name: string;
+            observed_writes?: null | components["schemas"]["WorkflowObservedWrites"];
+            /** @description The classes, relations and properties the workflow writes. */
+            owns?: components["schemas"]["WorkflowOwns"];
+            paused: boolean;
+            /** @description `worker`: your worker runs the turns. `lbb`: LBB runs the work. */
+            runs_in: components["schemas"]["WorkflowRunsIn"];
+            /**
+             * @description The starter workflow it was made from: `workflow` for a workflow of
+             *     your worker, a catalog id (`search.embed`, `documents.parse`, …) for
+             *     LBB's own.
+             */
+            starter: string;
+            /**
+             * @description The status of every workflow, with `blocked`, `pending`,
+             *     `lag_commits`, `running`, `spend` (it names its month) and
+             *     `budget_usd_per_month`. `outputs` is absent: this read does not count
+             *     review items.
+             */
+            status: components["schemas"]["TriggeredWorkflowStatus"];
+            /**
+             * @description As on `GET /v1/workflows/named`: the watch (the class and the
+             *     fields), the content trigger, the schedule or the stream first, and a
+             *     review trigger when the workflow has one.
+             */
+            triggers: components["schemas"]["WorkflowTriggerResolved"][];
+            updated_at?: string | null;
+            /**
+             * @description The target: the workflow type and version that receive the work.
+             *     LBB's own are `lbb.*` types.
+             */
+            workflow: components["schemas"]["WorkflowTypeRef"];
+        };
+        /** @description The newest run of a workflow that is kept. */
+        WorkflowEnvironmentRun: {
+            /** Format: int64 */
+            ended_at_ms: number;
+            /** @description The run's id (`GET /v1/workflows/named/runs/get?graph=&name=&run=`). */
+            id: string;
+            outcome: components["schemas"]["WorkflowRunOutcome"];
+            /** Format: int64 */
+            started_at_ms: number;
+        };
         /** @description `GET /v1/workflows/environment/summary`. */
         WorkflowEnvironmentSummaryResponse: {
             /**
@@ -26246,6 +26400,16 @@ export interface components {
          * @enum {string}
          */
         WorkflowEnvironmentSummaryState: "off" | "building" | "ready";
+        /** @description A graph of the page whose workflows are not in it. */
+        WorkflowEnvironmentUnread: {
+            graph_id: string;
+            reason: components["schemas"]["WorkflowEnvironmentUnreadReason"];
+        };
+        /**
+         * @description Why a graph of the page could not be read.
+         * @enum {string}
+         */
+        WorkflowEnvironmentUnreadReason: "timeout" | "error";
         /** @description One event a client sends. */
         WorkflowEvent: {
             /** @description Any JSON, at most 64 KiB serialized. */
@@ -26921,6 +27085,54 @@ export interface components {
             message: unknown;
             origin?: null | components["schemas"]["WorkflowMessageOrigin"];
             workflow_id: string;
+        };
+        /** @description A class a workflow's commits added instances of. */
+        WorkflowObservedClass: {
+            /** @description The class IRI: the object of an `rdf:type` statement a commit added. */
+            class: string;
+            /**
+             * Format: int64
+             * @description The commits read that added it. A lower bound unless `complete`.
+             */
+            commits: number;
+            /**
+             * Format: int64
+             * @description When the newest of the commits read that added it was written, in
+             *     milliseconds since the Unix epoch.
+             */
+            last_seen_ms: number;
+        };
+        /** @description What the read looked at. */
+        WorkflowObservedWindow: {
+            /**
+             * Format: int64
+             * @description The oldest commit of the graph the read looked at. Absent when no
+             *     commit of the graph is in the window.
+             */
+            from_commit_seq?: number | null;
+            /**
+             * Format: int64
+             * @description The start of the window of this workflow, in milliseconds since the
+             *     Unix epoch: 30 days ago, or about its creation when that is later.
+             */
+            since_ms: number;
+            /**
+             * Format: int64
+             * @description The graph's newest commit at the read.
+             */
+            through_commit_seq: number;
+        };
+        /** @description What a workflow's turns were seen to write. Absent from a row: unknown. */
+        WorkflowObservedWrites: {
+            /** @description The classes, the newest seen first. */
+            classes: components["schemas"]["WorkflowObservedClass"][];
+            /**
+             * @description Every commit of the window was looked at and each of this workflow's
+             *     was read whole: then a class that is not listed was not added by one.
+             *     `false`: a bound, a deadline or a failed read left a part unread.
+             */
+            complete: boolean;
+            window: components["schemas"]["WorkflowObservedWindow"];
         };
         /**
          * @description What a turn does after its last attempt failed
@@ -57174,6 +57386,10 @@ export interface operations {
                 route?: string;
                 /** @description an origin route: leaves out the calls that this route made (`/v1/models/trials` leaves out a model trial's replays) */
                 without_route?: string;
+                /** @description failed: only the calls with `ok: false`; ok: only the others */
+                outcome?: string;
+                /** @description a workflow name: only the calls that count under this workflow (`origin.workflow`; an embed counts under the workflow of its run); `@activities`: the activity calls of no named workflow */
+                workflow?: string;
                 /** @description yyyy-mm-dd (UTC) to start from; default: today */
                 day?: string;
                 /** @description true: only calls that have a check; false: only calls that have none */
@@ -79258,6 +79474,153 @@ export interface operations {
             };
         };
     };
+    get_v1_workflows_environment_triggered: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the `next_cursor` of the previous page */
+                cursor?: string;
+                /** @description workflows, 1 to 200; default 100 */
+                limit?: string;
+                /** @description `true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph */
+                observed_writes?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowEnvironmentList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     post_v1_workflows_environment_turns_claim: {
         parameters: {
             query?: {
@@ -81497,6 +81860,8 @@ export interface operations {
                 limit?: string;
                 /** @description the `next_cursor` of the previous page */
                 cursor?: string;
+                /** @description `true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph */
+                observed_writes?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -85462,6 +85827,8 @@ export interface operations {
                 name?: string;
                 /** @description `true` adds each workflow's own status (`details`) to the list; absent or `false`, the list leaves it out */
                 details?: string;
+                /** @description `true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph */
+                observed_writes?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */

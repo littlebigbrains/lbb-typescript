@@ -107,6 +107,11 @@ export interface NamedWorkflowListOptions extends CallOptions {
   limit?: number;
   /** The `next_cursor` of the previous page. */
   cursor?: string;
+  /**
+   * Add `observed_writes` to your worker's workflows: the classes their
+   * commits added instances of. Absent from a workflow: unknown.
+   */
+  observedWrites?: boolean;
 }
 
 /**
@@ -520,11 +525,11 @@ export class NamedWorkflowsNamespace {
   list(
     options: NamedWorkflowListOptions = {},
   ): Promise<Schemas["NamedWorkflowList"]> {
-    const { limit, cursor, ...opts } = options;
+    const { limit, cursor, observedWrites, ...opts } = options;
     return listPage(
       this.client,
       "/v1/workflows/named",
-      { limit, cursor },
+      { limit, cursor, observed_writes: observedWrites || undefined },
       opts,
       { items: "workflows" },
     );

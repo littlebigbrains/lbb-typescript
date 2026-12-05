@@ -1369,6 +1369,44 @@ test("a spent budget fails the turn with retry_at_ms and counts no attempt", asy
   assert.equal(failed?.body.non_retryable, false);
 });
 
+test("a failed turn records the code and request id of an LbbError", async () => {
+  const { client, calls } = worker([
+    task(MESSAGE),
+    task(MESSAGE),
+    task(MESSAGE),
+  ]);
+  const thrown: Error[] = [
+    new LbbError(429, "{}", {
+      code: "workflow_budget_exceeded",
+      message: "the workflow `notes` spent its budget",
+      request_id: "req_42",
+      retry_at_ms: Date.now() + 86_400_000,
+    }),
+    new LbbError(400, "{}", { code: "invalid_param", message: "bad page" }),
+    new Error("boom"),
+  ];
+  let n = 0;
+  const notes = triggeredWorkflow({
+    name: "word-count",
+    version: "v1",
+    async onInstances() {
+      throw thrown[n++]!;
+    },
+  });
+  const runner = new WorkflowWorker(client, [notes], { worker: "w" });
+  for (let i = 0; i < thrown.length; i++) await runner.runOnce();
+  assert.deepEqual(
+    calls
+      .filter((c) => c.path === "/v1/workflows/turns/fail")
+      .map((c) => c.body.error),
+    [
+      "LbbError: the workflow `notes` spent its budget (code workflow_budget_exceeded, request req_42)",
+      "LbbError: bad page (code invalid_param)",
+      "Error: boom",
+    ],
+  );
+});
+
 test("a spent environment budget waits too, under its own code", async () => {
   const { client, calls } = worker([task(MESSAGE)]);
   const retryAt = Date.now() + 20 * 86_400_000;

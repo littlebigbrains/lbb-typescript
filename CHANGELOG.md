@@ -9,7 +9,24 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   `usd`). For display only: the budget and the spend stay in millionths of a US dollar of
   base cost. It is absent when the account cannot be read: show US dollars. No code needs a
   change.
-
+- `client.workflows.named.list({ observedWrites: true })` and
+  `client.workflows.environmentTriggered({ observedWrites: true })` add
+  `observed_writes` to your worker's workflows (`WorkflowObservedWrites`): the
+  classes their commits added instances of, tied by the step effect id that
+  `writeOwned` sends. A workflow without it is unknown, not one that wrote
+  nothing.
+- `client.workflows.environmentTriggered({ cursor, limit })` reads every workflow
+  with a trigger of the environment's graphs, one page over many graphs
+  (`WorkflowEnvironmentList`): each row has its graph, triggers, owned outputs,
+  status and newest run, and `unread` names the graphs that could not be read.
+- `client.checks.calls` takes `outcome` (`failed` or `ok`) and `workflow`.
+- A triggered or named workflow's `status` has `blocked`: what stops it now
+  (`TriggeredWorkflowBlock`, with `reason`, `message` and, for a spent budget,
+  `budget`), or `null` while nothing stops it.
+- A workflow worker records a failed turn's `LbbError` with its code and request
+  id, `LbbError: <message> (code <code>, request <id>)`, as the Python SDK does.
+  Before, the code was lost, and a run that a spent budget stopped could be
+  recorded as `retried`.
 - Sandboxes have a network switch, on or off. `sandboxes.create`, `run`, `scoped` and
   `templates.create` take `network` (boolean). `true`: HTTPS (port 443) to any public
   host name through the proxy of the host, for programs that honor `HTTPS_PROXY`;

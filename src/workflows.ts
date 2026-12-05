@@ -252,6 +252,22 @@ const gone = (error: unknown): boolean =>
     error.status === 409 ||
     error.status === 404);
 
+/**
+ * A handler's error as a turn's failure names it: an `LbbError` with its
+ * code and request id, `LbbError: <message> (code <code>, request <id>)`,
+ * as the Python worker writes it. The server reads the code: it tells a
+ * spent budget from a failure.
+ */
+function describeError(error: unknown): string {
+  const text = String(error);
+  if (!(error instanceof LbbError)) return text;
+  const about = [
+    error.code ? `code ${error.code}` : "",
+    error.requestId ? `request ${error.requestId}` : "",
+  ].filter(Boolean);
+  return about.length ? `${text} (${about.join(", ")})` : text;
+}
+
 /** The engine identity of a shard: `starter.<name>` or `starter.<name>.<k>`. */
 const SHARD = /^starter\.([^.]+)(?:\.([1-9][0-9]*))?$/;
 /** The engine identity of a fan-in identity: `starter.<name>.<word>`. */
@@ -833,6 +849,28 @@ export class WorkflowNamespace {
     options: CallOptions = {},
   ): Promise<Schemas["WorkflowEnvironmentSummaryResponse"]> {
     return this.client.request("GET", `${base}/environment/summary`, options);
+  }
+  /**
+   * Every workflow with a trigger of the environment's graphs, one page over
+   * many graphs: each row's graph, triggers, owned outputs, status
+   * (`blocked` included) and newest run. Pass `next_cursor` as `cursor`
+   * while `has_more`; a page can be empty and still have more. A graph of
+   * the page that could not be read is in `unread`. An environment read; the
+   * graph scope is not used. `observedWrites` adds `observed_writes` to your
+   * worker's workflows, as on `named.list`.
+   */
+  environmentTriggered(
+    options: {
+      cursor?: string;
+      limit?: number;
+      observedWrites?: boolean;
+    } & CallOptions = {},
+  ): Promise<Schemas["WorkflowEnvironmentList"]> {
+    const { cursor, limit, observedWrites, ...opts } = options;
+    return this.client.request("GET", `${base}/environment/triggered`, {
+      ...opts,
+      query: { cursor, limit, observed_writes: observedWrites || undefined },
+    });
   }
 }
 const suspended = Symbol("workflow sleep");
@@ -1678,8 +1716,8 @@ export class WorkflowWorker {
       const failBody = {
         ...lease,
         error: (lbbWait !== undefined
-          ? `LBB was unavailable, the turn waits: ${String(error)}`
-          : String(error)
+          ? `LBB was unavailable, the turn waits: ${describeError(error)}`
+          : describeError(error)
         ).slice(0, 1000),
         non_retryable:
           retryAt === undefined &&
