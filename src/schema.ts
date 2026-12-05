@@ -27471,6 +27471,11 @@ export interface components {
             /** Format: int64 */
             updated_at_ms: number;
         };
+        /**
+         * @description How much of a stopped run's work LBB can show a later run completed.
+         * @enum {string}
+         */
+        WorkflowRunCoverage: "proven" | "caught_up" | "unknown";
         /** @description One run with its model calls, in time order. */
         WorkflowRunDetail: {
             /** @description At most 1,000. `GET /v1/models/calls/get` reads one call whole. */
@@ -27603,6 +27608,17 @@ export interface components {
             /** Format: int64 */
             total?: number | null;
             unit?: string | null;
+        };
+        /** @description The later run that completed the work of a run that stopped. */
+        WorkflowRunRecovery: {
+            coverage: components["schemas"]["WorkflowRunCoverage"];
+            /**
+             * Format: int64
+             * @description When the later run ended, in milliseconds since the Unix epoch.
+             */
+            ended_at_ms: number;
+            /** @description The later run's id. */
+            run: string;
         };
         /**
          * @description One result as the list answers it: an input of a run with the run's id
@@ -27781,6 +27797,7 @@ export interface components {
              *     path the instances waiting after its own follow step.
              */
             queue_before?: number;
+            recovery?: null | components["schemas"]["WorkflowRunRecovery"];
             /**
              * @description The settings revision the run ran on (`wrev_…`, added 2026-10-21):
              *     for a step of the Rust path the settings it read first, for an
@@ -27831,6 +27848,7 @@ export interface components {
              */
             workflow: string;
             workflow_type: string;
+            writes?: null | components["schemas"]["WorkflowRunWrites"];
         };
         /** @description What a run's model calls used, added up. */
         WorkflowRunUsage: {
@@ -27850,6 +27868,30 @@ export interface components {
             tokens_in?: number;
             /** Format: int64 */
             tokens_out?: number;
+        };
+        /**
+         * @description What one run wrote, as far as a record shows it. An absent count is not
+         *     known; it is not zero.
+         */
+        WorkflowRunWrites: {
+            /**
+             * Format: int64
+             * @description Commits the run made to the graph. A replayed or empty commit is not
+             *     one. Known for steps of `values.extract` on LBB's own path.
+             */
+            commits?: number | null;
+            /**
+             * Format: int64
+             * @description Fact proposals a step of `documents.map` wrote, new and rewritten.
+             */
+            proposals_written?: number | null;
+            /**
+             * Format: int64
+             * @description Review items the run sent work to: for `review`, the items it filed;
+             *     else the distinct items its recorded results name, an item that was
+             *     already open included.
+             */
+            review_items?: number | null;
         };
         /**
          * @description Where a workflow's work runs.
