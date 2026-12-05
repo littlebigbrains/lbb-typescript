@@ -14582,6 +14582,11 @@ export interface components {
             price_in_per_million_usd?: number | null;
             /** Format: double */
             price_out_per_million_usd?: number | null;
+            /**
+             * @description The provider processes the model's calls outside the EU. Set only on
+             *     such a model.
+             */
+            processed_outside_eu?: boolean;
             provider: string;
             /**
              * @description A trial of it that meets the bar can switch the task to it: the task
