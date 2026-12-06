@@ -102,6 +102,20 @@ export interface ActivateRevisionOptions extends CallOptions {
 }
 
 /** Paging of the graph's workflows (`client.workflows.named.list`). */
+/** Options of a workflow delete. */
+export interface DeleteWorkflowOptions extends CallOptions {
+  /**
+   * What happens to the workflow's open live review items. Required when it
+   * has any: without it the delete answers `409
+   * workflow_has_open_review_items` (`details.open`, or
+   * `details.open_at_least`) and deletes nothing. `withdraw`: a background
+   * job withdraws them, and the answer names its `job_id`. `keep`: they stay
+   * open, and an accept commits as the one workflow that owns the property
+   * then (a review item's `accept_blocked` says when there is none, or two).
+   */
+  openReviewItems?: Schemas["WorkflowOpenReviewItems"];
+}
+
 export interface NamedWorkflowListOptions extends CallOptions {
   /** Workflows per page: 1 to 200, default 100. */
   limit?: number;
@@ -475,11 +489,17 @@ export class TriggeredWorkflowsNamespace {
    */
   delete(
     ref: TriggeredWorkflowRef,
-    opts: CallOptions = {},
+    opts: DeleteWorkflowOptions = {},
   ): Promise<Schemas["TriggeredWorkflowDeleteResponse"]> {
+    const { openReviewItems, ...call } = opts;
     return this.client.request("DELETE", "/v1/workflows/triggered", {
-      ...opts,
-      query: { starter: ref.starter, name: ref.name, confirm: ref.name },
+      ...call,
+      query: {
+        starter: ref.starter,
+        name: ref.name,
+        confirm: ref.name,
+        open_review_items: openReviewItems,
+      },
     });
   }
 }
@@ -914,15 +934,17 @@ export class NamedWorkflowsNamespace {
   /**
    * Delete a workflow's triggers; the client repeats the name as
    * `confirm`. What it wrote stays, and so do the engine identities of your
-   * worker's type.
+   * worker's type. A workflow with open review items needs
+   * `openReviewItems` ({@link DeleteWorkflowOptions}).
    */
   delete(
     name: string,
-    opts: CallOptions = {},
+    opts: DeleteWorkflowOptions = {},
   ): Promise<Schemas["NamedWorkflowDeleteResponse"]> {
+    const { openReviewItems, ...call } = opts;
     return this.client.request("DELETE", "/v1/workflows/named", {
-      ...opts,
-      query: { name, confirm: name },
+      ...call,
+      query: { name, confirm: name, open_review_items: openReviewItems },
     });
   }
 }

@@ -4,6 +4,15 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- A workflow delete asks about open review items. `workflows.named.delete` and
+  `workflows.triggered.delete` take `openReviewItems`: `"withdraw"` (a background
+  job withdraws them; the answer has `open_review_items.job_id`) or `"keep"`. A
+  workflow with open live review items refuses a delete without it: `LbbError`
+  `409 workflow_has_open_review_items`, `details.open` or `details.open_at_least`.
+  A kept `value` item commits as the one workflow that owns its property then.
+  `ReviewItem.accept_blocked` (`{reason: "no_owner" | "two_owners", property}`)
+  says when an accept would answer `409 review_property_not_owned`.
+
 - A commit that the server still runs after about 25 seconds answers `429
   commit_in_progress`, and the client waits for it. It sends the same request with the
   same `Idempotency-Key` after `Retry-After` plus a little jitter, until the commit

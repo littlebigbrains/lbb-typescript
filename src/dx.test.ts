@@ -208,6 +208,27 @@ test("fit sources namespace maps each operation to its route", async () => {
   });
 });
 
+test("a workflow delete sends the choice for its open review items", async () => {
+  const { fetch, urls, methods } = queuedFetch([]);
+  const client = new LbbClient({ baseUrl: "http://h", fetch });
+
+  await client.workflows.named.delete("rooms", { openReviewItems: "withdraw" });
+  await client.workflows.triggered.delete(
+    { starter: "values.extract", name: "rooms" },
+    { openReviewItems: "keep" },
+  );
+  await client.workflows.named.delete("rooms");
+
+  assert.deepEqual(
+    urls.map((url, index) => `${methods[index]} ${url}`),
+    [
+      "DELETE http://h/v1/workflows/named?name=rooms&confirm=rooms&open_review_items=withdraw",
+      "DELETE http://h/v1/workflows/triggered?starter=values.extract&name=rooms&confirm=rooms&open_review_items=keep",
+      "DELETE http://h/v1/workflows/named?name=rooms&confirm=rooms",
+    ],
+  );
+});
+
 test("starter workflows and triggered workflows map each operation to its route", async () => {
   const { fetch, urls, methods, bodies } = queuedFetch([]);
   const client = new LbbClient({ baseUrl: "http://h", graph: "crm", fetch });
