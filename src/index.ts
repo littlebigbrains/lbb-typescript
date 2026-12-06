@@ -192,6 +192,7 @@ export type {
 } from "./workflow-tests.js";
 export { workflowTestAnswerKey } from "./workflow-tests.js";
 export type {
+  DeleteWorkflowOptions,
   DerivationKey,
   DerivationsNamespace,
   DeriveOptions,

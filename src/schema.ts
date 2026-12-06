@@ -4366,7 +4366,7 @@ export interface paths {
         /** Create or change a workflow of your worker with one trigger. A watch sends the class's new, changed and removed instances as messages to `shards` engine identities (1 to 16, default 1), routed by `route_by` (a field; default the instance IRI) so the changes of one key stay in order, at most `window` messages queued per shard (1 to 128, default 4). A content trigger (`content.media_types`) sends each upload of those media types as it is logged, without a wait for a publication: one content per message, routed by its SHA-256, with origin `content`. A schedule (`schedule`: a cron expression in a time zone, or `every` with an `offset` in UTC, at least 5 minutes apart) sends one message per slot to one identity, with the published commit and whether the graph changed since the last slot. A stream (`stream`) takes the events a client sends to `POST /v1/workflows/named/events` and sends them in batches of up to `batch` events (default 100) or after `max_wait` (default 10s), routed by each event's `key`; its `shards` stay as made. Each message names its origin. The same request again is a no-op; a workflow keeps its trigger's kind. 400 `workflow_trigger_unsupported` for more than one trigger; 400 `workflow_param_invalid` for an `lbb.*` target; 409 `workflow_shards_busy` for a change of `shards` or `route_by` while a shard's inbox holds messages; 409 `workflow_cycle`, `workflow_owns_conflict`; 503 `workflows_disabled`. The PUT replaces the whole workflow, so a repeat with the same body changes nothing: it needs no `Idempotency-Key` */
         put: operations["put_v1_workflows_named"];
         post?: never;
-        /** Delete a workflow's triggers. What it wrote stays, and so do the engine identities of your worker's type */
+        /** Delete a workflow's triggers. What it wrote stays, and so do the engine identities of your worker's type. 409 `workflow_has_open_review_items` (`details.open` or `details.open_at_least`) when it has open live review items and the request names no `open_review_items` */
         delete: operations["delete_v1_workflows_named"];
         options?: never;
         head?: never;
@@ -4781,7 +4781,7 @@ export interface paths {
         put: operations["put_v1_workflows_triggered"];
         post?: never;
         /**
-         * Delete a triggered workflow. What it already wrote stays
+         * Delete a triggered workflow. What it already wrote stays. 409 `workflow_has_open_review_items` (`details.open` or `details.open_at_least`) when it has open live review items and the request names no `open_review_items`
          * @deprecated
          */
         delete: operations["delete_v1_workflows_triggered"];
@@ -14992,6 +14992,7 @@ export interface components {
         /** @description `DELETE /v1/workflows/named`. */
         NamedWorkflowDeleteResponse: {
             deleted: boolean;
+            open_review_items?: null | components["schemas"]["WorkflowDeletedReviewItems"];
         };
         /** @description The fan-in identity of a workflow and what the engine holds for it. */
         NamedWorkflowFanIn: {
@@ -18730,6 +18731,21 @@ export interface components {
          */
         RetrievalProfileId: "baseline" | "scored_atom_v1" | "graph_aware_v1" | "ndcg_v1";
         /**
+         * @description Why an accept or a correction of a `value` item would commit nothing: the
+         *     workflow that filed it is gone, and not exactly one other workflow owns
+         *     its property on the record's class.
+         */
+        ReviewAcceptBlocked: {
+            /** @description The property the item asks about. */
+            property: string;
+            reason: components["schemas"]["ReviewAcceptBlockedReason"];
+        };
+        /**
+         * @description How many workflows own the property of a blocked item.
+         * @enum {string}
+         */
+        ReviewAcceptBlockedReason: "no_owner" | "two_owners";
+        /**
          * @description A person's answer to a review item.
          *
          *     `value` goes with `correct` and `option` with `choose`; `note` holds the
@@ -18999,6 +19015,7 @@ export interface components {
          *     /v1/reviews/get` returns it in full.
          */
         ReviewItem: {
+            accept_blocked?: null | components["schemas"]["ReviewAcceptBlocked"];
             answer?: null | components["schemas"]["ReviewAnswer"];
             comments?: components["schemas"]["SuggestionComment"][];
             /** @description RFC 3339 times. */
@@ -23812,6 +23829,7 @@ export interface components {
         /** @description `DELETE /v1/workflows/triggered`. */
         TriggeredWorkflowDeleteResponse: {
             deleted: boolean;
+            open_review_items?: null | components["schemas"]["WorkflowDeletedReviewItems"];
         };
         /**
          * @description `GET /v1/workflows/triggered`: every triggered workflow of the graph,
@@ -24365,6 +24383,26 @@ export interface components {
              *     `type/*` (`image/*`), compared without case and without parameters.
              */
             media_types: string[];
+        };
+        /**
+         * @description The open live review items a workflow delete found, and what it does with
+         *     them.
+         */
+        WorkflowDeletedReviewItems: {
+            choice: components["schemas"]["WorkflowOpenReviewItems"];
+            /** @description The job that withdraws them (`withdraw`). */
+            job_id?: string | null;
+            /**
+             * Format: int64
+             * @description The open items before the delete. Absent when the count stopped at
+             *     its bound.
+             */
+            open?: number | null;
+            /**
+             * Format: int64
+             * @description The least number of open items, when the count stopped at its bound.
+             */
+            open_at_least?: number | null;
         };
         /** @description One graph with an instance that asks for a person. */
         WorkflowEnvironmentAttention: {
@@ -25284,6 +25322,12 @@ export interface components {
          * @enum {string}
          */
         WorkflowOnExhausted: "block" | "skip";
+        /**
+         * @description What a workflow delete does with the workflow's open live review items
+         *     (the `open_review_items` parameter).
+         * @enum {string}
+         */
+        WorkflowOpenReviewItems: "withdraw" | "keep";
         /** @enum {string} */
         WorkflowOperationKind: "step" | "model" | "tool";
         /**
@@ -72127,6 +72171,8 @@ export interface operations {
                 name?: string;
                 /** @description the name again */
                 confirm?: string;
+                /** @description what to do with the workflow's open live review items: `withdraw` (a background job withdraws them) or `keep`; required when it has any */
+                open_review_items?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -76100,6 +76146,8 @@ export interface operations {
                 confirm?: string;
                 /** @description `keep` (the default) */
                 outputs?: string;
+                /** @description what to do with the workflow's open live review items: `withdraw` (a background job withdraws them) or `keep`; required when it has any */
+                open_review_items?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
