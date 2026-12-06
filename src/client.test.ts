@@ -2327,6 +2327,141 @@ test("deadline budget binds before the retry count", async () => {
   assert.equal(calls.length, 1);
 });
 
+const COMMIT_IN_PROGRESS = {
+  status: 429,
+  headers: { "retry-after": "0" },
+  body: JSON.stringify({
+    error: {
+      type: "api_error",
+      code: "commit_in_progress",
+      message:
+        "Your commit is still running. Send the same request with the same Idempotency-Key.",
+      retryable: true,
+      retry_after_seconds: 2,
+    },
+  }),
+};
+
+test("429 commit_in_progress sends the same key and body again and spends no retry", async () => {
+  const { fetch, calls } = recordingFetch([
+    COMMIT_IN_PROGRESS,
+    COMMIT_IN_PROGRESS,
+    COMMIT_IN_PROGRESS,
+    { status: 200, body: JSON.stringify({ replayed: true, commit_seq: 7 }) },
+  ]);
+  const events: LbbRetryEvent[] = [];
+  // No retry and no retry budget: only the commit's own wait is left.
+  const client = new LbbClient({
+    baseUrl: "http://h",
+    graph: "main",
+    fetch,
+    maxRetries: 0,
+    retryBudgetMs: 0,
+    retryDelayMs: 0,
+    onRetry: (event) => events.push(event),
+  });
+  const body = { triplets: [] };
+  const result = await client.request<{
+    replayed: boolean;
+    commit_seq: number;
+  }>("POST", "/v1/graph/commit", { body, idempotencyKey: "commit-1" });
+  assert.equal(result.replayed, true);
+  assert.equal(calls.length, 4);
+  for (const call of calls) {
+    assert.equal(call.init.body, calls[0].init.body);
+    assert.equal(
+      (call.init.headers as Record<string, string>)["idempotency-key"],
+      "commit-1",
+    );
+  }
+  assert.deepEqual(
+    events.map((event) => [event.status, event.errorCode]),
+    [
+      [429, "commit_in_progress"],
+      [429, "commit_in_progress"],
+      [429, "commit_in_progress"],
+    ],
+  );
+});
+
+test("commit waits for 429 commit_in_progress and returns the replay", async () => {
+  const { fetch, calls } = recordingFetch([
+    COMMIT_IN_PROGRESS,
+    { status: 200, body: JSON.stringify({ replayed: true, commit_seq: 9 }) },
+  ]);
+  const client = new LbbClient({
+    baseUrl: "http://h",
+    graph: "main",
+    fetch,
+    maxRetries: 0,
+    retryBudgetMs: 0,
+    retryDelayMs: 0,
+  });
+  const result = await client.commit(
+    {
+      triplets: [],
+      replace_owned: { subjects: [], relations: [], properties: [] },
+    },
+    { idempotencyKey: "commit-2" },
+  );
+  assert.equal(result.replayed, true);
+  assert.equal(result.commitSeq, 9);
+  assert.equal(calls.length, 2);
+});
+
+test("commit_in_progress past commitWaitMs throws the retryable error", async () => {
+  const { fetch, calls } = recordingFetch({
+    status: 429,
+    headers: { "retry-after": "1" },
+    body: COMMIT_IN_PROGRESS.body,
+  });
+  const client = new LbbClient({
+    baseUrl: "http://h",
+    graph: "main",
+    fetch,
+    maxRetries: 6,
+    retryDelayMs: 0,
+    // The 1-second wait does not fit the bound: the answer is thrown at once.
+    commitWaitMs: 500,
+  });
+  await assert.rejects(
+    () =>
+      client.request("POST", "/v1/graph/commit", {
+        body: { triplets: [] },
+        idempotencyKey: "commit-3",
+      }),
+    (error: unknown) =>
+      error instanceof LbbError &&
+      error.status === 429 &&
+      error.code === "commit_in_progress" &&
+      error.retryable === true &&
+      error.retryAfterSeconds === 2,
+  );
+  // The six retries of the client were not spent either.
+  assert.equal(calls.length, 1);
+});
+
+test("commit_in_progress is not waited for when the request takes no retry", async () => {
+  const { fetch, calls } = recordingFetch(COMMIT_IN_PROGRESS);
+  const client = new LbbClient({
+    baseUrl: "http://h",
+    graph: "main",
+    fetch,
+    retryDelayMs: 0,
+  });
+  await assert.rejects(
+    () =>
+      client.request("POST", "/v1/graph/commit", {
+        body: { triplets: [] },
+        idempotencyKey: "commit-4",
+        retry: false,
+      }),
+    (error: unknown) =>
+      error instanceof LbbError && error.code === "commit_in_progress",
+  );
+  assert.equal(calls.length, 1);
+});
+
 test("naked LB 5xx (no envelope) is retried with backoff", async () => {
   const { fetch, calls } = recordingFetch([
     { status: 502, body: "<html>502 Bad Gateway</html>" },

@@ -361,7 +361,10 @@ request ID. Use `rawRequest()` when you also need response headers or timing.
 
 Safe reads and writes with an idempotency key retry rate limits, retryable server
 errors, and network failures. Retries wait at least `Retry-After`, plus jitter up to the same again, and use a 60-second
-budget by default. See the [client reference](https://docs.littlebigbrain.com/sdks/typescript/)
+budget by default. A commit that the server answers with `429 commit_in_progress` is still
+running: the client sends the same request with the same key again, up to `commitWaitMs`
+(10 minutes by default), and spends no retry on it. See the
+[client reference](https://docs.littlebigbrain.com/sdks/typescript/)
 for timeout and retry options.
 
 ## Development
