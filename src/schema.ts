@@ -2347,23 +2347,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/models/suggest-dataset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Fetch the bounded published suggestion-ranker training artifact */
-        get: operations["get_v1_models_suggest_dataset"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/models/switches": {
         parameters: {
             query?: never;
@@ -5850,11 +5833,9 @@ export interface components {
         };
         BranchId: string;
         /**
-         * @description Calibration serving default derived from a promoted `calibration` run:
-         *     the Platt scaler the retrieval-premise producer applies when a request
-         *     supplies no inline `calibration`. The scaler is fit on the BM25 entity
-         *     channel (the same channel query-driven premise requests use) from
-         *     execution-verified outcomes.
+         * @description Calibration serving default derived from a promoted `calibration` run: a
+         *     Platt scaler fitted on retired BM25 entity scores. The trainer is retired;
+         *     the projection of a recorded run stays readable.
          */
         CalibrationServingDefaults: {
             /**
@@ -7582,7 +7563,6 @@ export interface components {
         EntityId: string;
         EntityMetadataResponse: {
             ann_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
-            bm25_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
             entity: components["schemas"]["EntityView"];
             index_lineage?: null | components["schemas"]["IndexLineage"];
             last_commit?: null | components["schemas"]["CommitSeq"];
@@ -10901,96 +10881,6 @@ export interface components {
          *     right ballpark.
          */
         FlatPropertyValue: boolean | number | string | number[] | string[];
-        FullTextIndexInspectRequest: {
-            include_terms: boolean;
-            targets: components["schemas"]["AnnTargetKind"][];
-        };
-        FullTextIndexInspectResponse: {
-            /** Format: float */
-            average_document_len: number;
-            document_count: number;
-            manifest_key?: string | null;
-            snapshot: components["schemas"]["SnapshotView"];
-            term_count: number;
-            terms: components["schemas"]["FullTextTermView"][];
-            tokenizer: components["schemas"]["FullTextTokenizerConfig"];
-        };
-        FullTextSearchExplain: {
-            candidates: number;
-            document_count: number;
-            filter_prefiltered_candidates: number;
-            filter_skipped_candidates: number;
-            filtered_candidates: number;
-            indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
-            manifest_key?: string | null;
-            /** @description Commit distance from the graph head to the pinned published generation. */
-            published_lag_commits: number;
-            ranged?: null | components["schemas"]["RangedReadStats"];
-            temporal_coverage?: null | components["schemas"]["SearchTemporalCoverage"];
-            term_count: number;
-        };
-        FullTextSearchRequest: {
-            consistency?: null | components["schemas"]["SearchConsistency"];
-            explain: boolean;
-            facets?: components["schemas"]["FacetRequest"][] | null;
-            filters?: null | components["schemas"]["SearchFilterExpr"];
-            min_indexed_seq?: null | components["schemas"]["CommitSeq"];
-            /**
-             * @description Number of leading results to skip after ordering, for stateless paging:
-             *     `offset = page * top_k` walks pages deterministically. Defaults to 0.
-             *     Paging operates over a bounded candidate pool (~16 × `top_k`), not the
-             *     full match set, so paging is lossy past that pool: an `offset` beyond the
-             *     pool returns an empty page and documents outside the pool are omitted.
-             *     Keep `top_k` large enough that the pages you need fall inside the pool.
-             */
-            offset?: number;
-            /**
-             * @description Sort direction for `order_by`. Defaults to descending (highest score /
-             *     metadata value first).
-             */
-            order?: components["schemas"]["SearchOrder"];
-            /**
-             * @description Ordering key for the result page. Defaults to relevance score. Ties
-             *     always break on the stable document id so paging is deterministic.
-             *     Ordering is applied over the bounded candidate pool (~16 × `top_k`), so
-             *     `order_by: metadata` reorders the top-scoring slice rather than the full
-             *     match set — matches outside the pool are not considered.
-             */
-            order_by?: components["schemas"]["SearchOrderBy"];
-            query: string;
-            targets: components["schemas"]["AnnTargetKind"][];
-            tokenizer?: null | components["schemas"]["FullTextTokenizerConfig"];
-            top_k: number;
-        };
-        FullTextSearchResponse: {
-            explain?: null | components["schemas"]["FullTextSearchExplain"];
-            facets: components["schemas"]["FacetResult"][];
-            results: components["schemas"]["FullTextSearchResult"][];
-            snapshot: components["schemas"]["SnapshotView"];
-        };
-        FullTextSearchResult: {
-            label: string;
-            matched_terms: string[];
-            metadata: {
-                [key: string]: string;
-            };
-            /** Format: float */
-            score: number;
-            target: string;
-            target_kind: components["schemas"]["AnnTargetKind"];
-            text: string;
-        };
-        FullTextTermView: {
-            document_frequency: number;
-            term: string;
-        };
-        FullTextTokenizerConfig: {
-            ascii_folding?: boolean;
-            case_sensitive?: boolean;
-            min_token_len?: number | null;
-            stemming?: boolean;
-            stopwords?: string[];
-        };
         /**
          * @description Fusion serving default derived from a promoted `fusion` run: the weights
          *     the search path applies when a request neither overrides the field nor
@@ -11200,9 +11090,9 @@ export interface components {
          * @description WS3 — a per-graph, per-snapshot self-description an agent can inject as prompt
          *     context: the types, relations, properties, and top attribute values that
          *     actually exist, with counts and a freshness watermark. The database writes
-         *     its own guaranteed-true few-shot examples. Computed from the ontology,
-         *     resident overlay, and BM25 meta — no doc/postings reads — and bounded by
-         *     `limits` so it stays small enough to prompt with.
+         *     its own guaranteed-true few-shot examples. Computed from the ontology and the
+         *     resident overlay, and bounded by `limits` so it stays small enough to prompt
+         *     with.
          */
         GraphCard: {
             attribute_fields: components["schemas"]["CardAttributeField"][];
@@ -11811,7 +11701,7 @@ export interface components {
             /** Format: int32 */
             dim?: number | null;
             /**
-             * @description Opt in to deprecated BM25/ANN family lineage inspection. RDF publication
+             * @description Opt in to deprecated ANN family lineage inspection. RDF publication
              *     status is always reported independently; this does not inspect current
              *     class-declared embeddings. HTTP and CLI defaults are false.
              */
@@ -11822,7 +11712,6 @@ export interface components {
         };
         GraphMetadataResponse: {
             ann_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
-            bm25_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
             graph: components["schemas"]["GraphKey"];
             /**
              * @description One-shot "has the published RDF base caught up to head?" signal, so a
@@ -11834,8 +11723,8 @@ export interface components {
              *
              *     This is a **publication lag** signal, not a statement about index
              *     content, class embedding readiness, or model/configuration coverage.
-             *     `include_indexes=true` separately reports legacy BM25/ANN lineage when
-             *     present; its watermarks never determine this RDF signal.
+             *     `include_indexes=true` separately reports legacy ANN lineage when
+             *     present; its watermark never determines this RDF signal.
              */
             index_caught_up?: boolean | null;
             index_lineage?: null | components["schemas"]["IndexLineage"];
@@ -12115,14 +12004,12 @@ export interface components {
             /** Format: int32 */
             dim?: number | null;
             embeddings?: boolean;
-            full_text?: boolean;
             max_clusters?: number | null;
             provider?: null | components["schemas"]["EmbeddingProviderConfig"];
             targets: components["schemas"]["AnnTargetKind"][];
         };
         GraphWarmCacheResponse: {
             embedding_spaces_loaded: number;
-            full_text_loaded: boolean;
             object_gets: number;
             snapshot: components["schemas"]["SnapshotView"];
         };
@@ -12315,25 +12202,19 @@ export interface components {
         /** @description Typed convergence view over the persisted serving families. */
         IndexLineage: {
             /**
-             * @description True when the published ANN family is an empty root. Same meaning as
-             *     `bm25_empty`.
+             * @description True when the published ANN family is an empty root — the deployment
+             *     runs without the search stack
+             *     (`LBB_PUBLISH_EMPTY_INDEX_FAMILIES`), or the corpus genuinely has no
+             *     vectors at this watermark. Either way the family is current *and*
+             *     contains nothing, so a health check must not read `caught_up` alone as
+             *     "search is serving results".
              */
             ann_empty?: boolean;
             ann_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
             /**
-             * @description True when the published BM25 family is an empty root — the deployment
-             *     runs without the search stack
-             *     (`LBB_PUBLISH_EMPTY_INDEX_FAMILIES`), or the corpus genuinely has no
-             *     indexable documents at this watermark. Either way the family is current
-             *     *and* contains nothing, so a health check must not read `caught_up`
-             *     alone as "search is serving results".
-             */
-            bm25_empty?: boolean;
-            bm25_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
-            /**
-             * @description Both families are published at the head commit. This is a *publication
-             *     lag* signal — it says the derived families have caught up with graph
-             *     truth, not that they hold data. An empty family is caught up.
+             * @description The ANN family is published at the head commit. This is a *publication
+             *     lag* signal — it says the derived family has caught up with graph
+             *     truth, not that it holds data. An empty family is caught up.
              */
             caught_up: boolean;
             head_commit_seq: components["schemas"]["CommitSeq"];
@@ -12395,7 +12276,7 @@ export interface components {
          * @description One of the index families referenced by an atomic published read root.
          * @enum {string}
          */
-        IndexVisibilityFamily: "base" | "rdf" | "bm25" | "ann";
+        IndexVisibilityFamily: "base" | "rdf" | "ann";
         /**
          * @description An instructions object: one version's content, every version's
          *     metadata, and the bindings that name it from the environment and from
@@ -17847,14 +17728,11 @@ export interface components {
              * @description Bytes fetched across all data and attribute blocks.
              */
             block_bytes_fetched: number;
-            /**
-             * @description Data blocks fetched with range reads (ANN cluster blocks; BM25
-             *     postings plus doc blocks).
-             */
+            /** @description Data blocks fetched with range reads (ANN cluster blocks). */
             blocks_fetched: number;
             /**
              * @description Blocks skipped thanks to attribute pruning (ANN clusters dropped from
-             *     the probe set; BM25 doc blocks never fetched).
+             *     the probe set).
              */
             blocks_skipped_by_attributes: number;
             /**
@@ -18845,8 +18723,8 @@ export interface components {
             target: components["schemas"]["NamedEntityInput"];
         };
         /**
-         * @description Named retrieval profile selecting the fusion knobs (BM25 normalization,
-         *     channel weights, score floor, degree-boost mode, ontology class-intent +
+         * @description Named retrieval profile selecting the fusion knobs (channel weights, score
+         *     floor, degree-boost mode, ontology class-intent +
          *     expansion de-noise). A closed enum — the only profile identifier that may
          *     reach a metric label — so the cardinality stays bounded.
          *
@@ -18860,9 +18738,8 @@ export interface components {
          *       (retrieval-quality-ledger R21/R23).
          *     - `baseline` is the historical hardcoded blend — kept selectable as the
          *       comparison anchor and the instant rollback path.
-         *     - `scored_atom_v1` flips BM25 to the candidate-set-independent theoretical-max
-         *       normalizer (`S_max`): quality-neutral on a single lexical channel, better
-         *       cross-channel fusion calibration (retrieval-quality-ledger R15/R16).
+         *     - `scored_atom_v1` differed from `baseline` only in the retired BM25
+         *       normalizer. Stored settings still name it; it now ranks like `baseline`.
          * @enum {string}
          */
         RetrievalProfileId: "baseline" | "scored_atom_v1" | "graph_aware_v1" | "ndcg_v1";
@@ -20854,7 +20731,6 @@ export interface components {
          */
         SearchDirection: "out" | "in";
         SearchEngineOptions: {
-            bm25?: boolean;
             consistency?: null | components["schemas"]["SearchConsistency"];
             /** Format: int32 */
             dim?: number | null;
@@ -20885,7 +20761,6 @@ export interface components {
              *     `top_k` when unset; ignored unless `rerank` is set.
              */
             rerank_top_k?: number | null;
-            tokenizer?: null | components["schemas"]["FullTextTokenizerConfig"];
             vector?: boolean;
             weights?: null | components["schemas"]["SearchSignalWeights"];
         };
@@ -21237,9 +21112,6 @@ export interface components {
             text?: string | null;
         };
         SearchHitContributions: {
-            bm25: components["schemas"]["SearchChannelContribution"];
-            bm25_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
-            bm25_manifest_key?: string | null;
             filter_pruned: boolean;
             /** Format: float */
             final_score: number;
@@ -21258,27 +21130,6 @@ export interface components {
             vector: components["schemas"]["SearchChannelContribution"];
             vector_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
             vector_manifest_key?: string | null;
-        };
-        /**
-         * @description Sort direction for a query's `order_by` key. `Desc` is the default for the
-         *     implicit relevance ordering (highest score first); `Asc` is most useful when
-         *     ordering by a metadata field.
-         * @enum {string}
-         */
-        SearchOrder: "asc" | "desc";
-        /**
-         * @description Deterministic ordering key for a search result page. The default (`Score`)
-         *     ranks by relevance; `Metadata` orders by a result's metadata field so a
-         *     client can page by, e.g., a timestamp or title. Either way ties break on the
-         *     stable document id, so paging with `offset` never skips or repeats a result.
-         */
-        SearchOrderBy: {
-            /** @enum {string} */
-            by: "score";
-        } | {
-            /** @enum {string} */
-            by: "metadata";
-            field: string;
         };
         /** @description `POST /v1/search`. Unknown fields are refused. */
         SearchRequest: {
@@ -21482,8 +21333,6 @@ export interface components {
         };
         SearchSignalWeights: {
             /** Format: float */
-            bm25?: number | null;
-            /** Format: float */
             graph?: number | null;
             /** Format: float */
             lexical?: number | null;
@@ -21501,62 +21350,6 @@ export interface components {
             } | null;
             /** Format: float */
             vector?: number | null;
-        };
-        /**
-         * @description Turn-level grounding: complete a prefix from the index's own vocabulary
-         *     (BM25 term dictionary, attribute directory) and the graph ontology
-         *     (classes, relations, properties). Never reads doc/postings blocks; the
-         *     completions are strings that provably exist in the graph at this snapshot.
-         */
-        SearchSuggestRequest: {
-            context?: null | components["schemas"]["SuggestContext"];
-            /** @description Restrict `attribute_value` suggestions to one attribute field. */
-            field?: string | null;
-            /** @description Which suggestion sources to draw from; empty means all. */
-            kinds?: components["schemas"]["SuggestKind"][];
-            /** @description Max suggestions to return (default 8, clamped to 50). */
-            limit?: number | null;
-            prefix: string;
-            ranker?: null | components["schemas"]["SuggestRankerWeights"];
-            vocabulary_filter?: null | components["schemas"]["VocabularyFilter"];
-        };
-        SearchSuggestResponse: {
-            snapshot: components["schemas"]["SnapshotView"];
-            /**
-             * @description Opaque vocabulary token binding graph epoch, commit, and ontology
-             *     version. Feed it to a subsequent suggest/resolve request to fail closed
-             *     on vocabulary drift.
-             */
-            snapshot_token: string;
-            suggestions: components["schemas"]["SearchSuggestion"][];
-            /**
-             * Format: int64
-             * @description The promoted `suggest_ranker` run whose trained weights ranked this
-             *     response; absent when the shipped defaults (or a request override)
-             *     applied.
-             */
-            trained_ranker_run?: number | null;
-            /** @description True when more candidates matched than `limit` returned. */
-            truncated: boolean;
-        };
-        SearchSuggestion: {
-            /** @description Document frequency, when the source carries it (`term`). */
-            document_frequency?: number | null;
-            /** @description The attribute field, for `attribute_value` suggestions. */
-            field?: string | null;
-            kind: components["schemas"]["SuggestKind"];
-            provenance?: null | components["schemas"]["VocabularyProvenance"];
-            /** Format: float */
-            score: number;
-            /**
-             * @description True when this is a `relation` suggestion and the request's type-signature
-             *     context (`src_type`/`dst_type`) admits exactly one relation — i.e. the type
-             *     pair *forces* this predicate. Only ever set under
-             *     [`SearchSuggestRequest::context`]; absent (via `skip_serializing_if`)
-             *     otherwise, so context-free responses are byte-identical to before WS10.
-             */
-            signature_forced?: boolean;
-            text: string;
         };
         /**
          * @description How a `to` value matched an entity.
@@ -21579,8 +21372,6 @@ export interface components {
          *     disabled.
          */
         SearchTemporalCoverage: {
-            bm25_covered_through?: null | components["schemas"]["CommitSeq"];
-            bm25_run_snapshot_commit_seq?: null | components["schemas"]["CommitSeq"];
             /** @description Common query watermark of the pinned published generation. */
             ceiling_commit_seq: components["schemas"]["CommitSeq"];
             vector_covered_through?: null | components["schemas"]["CommitSeq"];
@@ -21811,12 +21602,6 @@ export interface components {
             resolved_query: components["schemas"]["ResolvedQuery"];
             search_id?: string | null;
             snapshot: components["schemas"]["SnapshotView"];
-            /**
-             * @description Populated only when the result set is empty: index-grounded
-             *     alternatives (vocabulary terms, schema labels) the caller might have
-             *     meant. Absent (not `[]`) when there are results or rescue is disabled.
-             */
-            suggested_queries?: components["schemas"]["SuggestedQuery"][] | null;
         };
         SemanticPathResult: {
             edges: components["schemas"]["EdgeEventId"][];
@@ -21826,13 +21611,6 @@ export interface components {
             score: number;
         };
         SemanticSearchExplain: {
-            bm25_candidates: number;
-            bm25_documents: number;
-            bm25_indexed_commit_seq?: null | components["schemas"]["CommitSeq"];
-            bm25_manifest_key?: string | null;
-            /** Format: int64 */
-            bm25_ms?: number;
-            bm25_ranged?: null | components["schemas"]["RangedReadStats"];
             /**
              * Format: int64
              * @description Difference between `total_ms` and the sum of the named engine phases.
@@ -21867,7 +21645,7 @@ export interface components {
             /**
              * Format: int64
              * @description Time spent preparing the concrete search target set, optional filtered
-             *     target allow-list, and snapshot-visible target join set before BM25/vector
+             *     target allow-list, and snapshot-visible target join set before vector
              *     candidate generation.
              */
             target_prep_ms?: number;
@@ -23214,45 +22992,12 @@ export interface components {
             /** @description The subject: one of `replace_owned.subjects`. */
             subject: components["schemas"]["NamedEntityInput"];
         };
-        /**
-         * @description Endpoint types for [`SearchSuggestRequest::context`]. Both optional; supplying
-         *     only one narrows on that side alone (a known source type, unknown target).
-         */
-        SuggestContext: {
-            dst_type?: string | null;
-            src_type?: string | null;
-        };
-        /**
-         * @description `GET /v1/models/suggest-dataset` — the suggest-ranker trainer's probe
-         *     feed: `suggestion_adopted` signals (each carries the typed prefix and the
-         *     adopted suggestion text) at or below the split pin, topped up with
-         *     execution-verified synthetic pairs from the graph's own vocabulary so a
-         *     cold graph can still train.
-         */
-        SuggestDatasetResponse: {
-            adopted_count: number;
-            /**
-             * @description `query` = the typed prefix, `expected` = the adopted (or synthetic
-             *     gold) suggestion text.
-             */
-            probes: components["schemas"]["ShadowQuery"][];
-            snapshot: components["schemas"]["SnapshotView"];
-            /**
-             * Format: int64
-             * @description Signals with flush seq ≤ this were consumed (record it as the run's
-             *     `trained_at_commit_seq` so the split audit can verify).
-             */
-            split_seq: number;
-            synthetic_count: number;
-            truncated: boolean;
-        };
         /** @enum {string} */
         SuggestKind: "term" | "attribute_value" | "attribute_field" | "class" | "relation" | "property";
         /**
-         * @description Per-kind multipliers for the suggest ranking (`score = kind_weight ×
-         *     df_factor`): the trainable artifact of the `suggest_ranker` model kind.
-         *     `None` leaves that kind on the shipped default weight, so a trained vector
-         *     only moves the kinds it learned about.
+         * @description Per-kind multipliers that a recorded `suggest_ranker` model run holds. The
+         *     suggest surface and its trainer are retired; the weights stay readable for
+         *     run history and serving defaults.
          */
         SuggestRankerWeights: {
             /** Format: float */
@@ -23268,12 +23013,9 @@ export interface components {
             /** Format: float */
             term?: number | null;
         };
-        /** @enum {string} */
-        SuggestReason: "term" | "schema" | "fuzzy";
         /**
          * @description Suggest-ranker serving default derived from a promoted `suggest_ranker`
-         *     run: the per-kind weights the suggest path applies when a request does not
-         *     override `ranker`.
+         *     run. The suggest path is retired; the projection stays readable.
          */
         SuggestServingDefaults: {
             /**
@@ -23324,14 +23066,6 @@ export interface components {
              *     characters.
              */
             reason: string;
-        };
-        /**
-         * @description One zero-result-rescue alternative: a query the caller might have meant,
-         *     with the source that produced it.
-         */
-        SuggestedQuery: {
-            query: string;
-            reason: components["schemas"]["SuggestReason"];
         };
         SuggestionAdoptedV1: {
             candidate_id: string;
@@ -23822,7 +23556,10 @@ export interface components {
             eval_probes: number;
             gate?: null | components["schemas"]["TrainGateReport"];
             kind: string;
-            /** @description `promoted` | `held` | `not_due` | `insufficient_data`. */
+            /**
+             * @description `promoted` | `held` | `not_due` | `insufficient_data`; a queued job of
+             *     a retired kind completes with `retired`.
+             */
             outcome: string;
             /**
              * Format: int64
@@ -24248,33 +23985,6 @@ export interface components {
             persisted_format: string;
             /** @description Backward-compatibility date sent in `Lbb-Version`. */
             version: string;
-        };
-        /**
-         * @description `GET /v1/search/vocab` — the graph's grounding vocabulary as sorted,
-         *     deduped string sections: the canonical input for a decoder-side automaton
-         *     (an FST/trie builder consumes byte-sorted streams directly), and the
-         *     vocabulary half of an "intelligence to go" export bundle. Derived per
-         *     snapshot from the same sources the suggest surface reads — no doc/postings
-         *     block reads.
-         */
-        VocabExportResponse: {
-            /**
-             * @description Attribute directory entries as `field=value`, byte-sorted. Present only
-             *     when a persisted index run carries the attribute directory.
-             */
-            attribute_values?: string[];
-            /** @description Live entity display names, byte-sorted and deduped. */
-            entities?: string[];
-            /**
-             * @description Ontology schema names (entity types, relations, property fields),
-             *     byte-sorted and deduped.
-             */
-            schema?: string[];
-            snapshot: components["schemas"]["SnapshotView"];
-            /** @description BM25 dictionary terms (tokenizer-normalized), byte-sorted. */
-            terms?: string[];
-            /** @description True when any section hit its cap (silent truncation is never OK). */
-            truncated: boolean;
         };
         VocabularyFilter: {
             include_builtin?: boolean | null;
@@ -43766,7 +43476,7 @@ export interface operations {
                 expected_graph_epoch?: string;
                 /**
                  * @deprecated
-                 * @description Opt in to deprecated legacy BM25/ANN lineage (default false). RDF publication status is reported independently; this does not inspect current class embeddings.
+                 * @description Opt in to deprecated legacy ANN lineage (default false). RDF publication status is reported independently; this does not inspect current class embeddings.
                  */
                 include_indexes?: boolean;
             };
@@ -51261,151 +50971,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelSplitAudit"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Internal server error */
-            500: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-            /** @description Service unavailable */
-            503: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LbbErrorEnvelope"];
-                };
-            };
-        };
-    };
-    get_v1_models_suggest_dataset: {
-        parameters: {
-            query?: {
-                /** @description Graph name (default `main`) */
-                graph?: string;
-                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
-                environment?: string;
-                /**
-                 * @deprecated
-                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
-                 */
-                stack?: string;
-                /** @description Max probes (default 100, cap 200) */
-                limit?: string;
-                /** @description Maximum signal sequence included */
-                split_seq?: string;
-            };
-            header?: {
-                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
-                "Lbb-Version"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description API contract version used for the response */
-                    "Lbb-Version"?: string;
-                    /** @description Request correlation id */
-                    "X-Request-Id"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuggestDatasetResponse"];
                 };
             };
             /** @description Bad request */

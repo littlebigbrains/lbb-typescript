@@ -2082,14 +2082,12 @@ test("model dataset routes remain public", async () => {
   const client = new LbbClient({ baseUrl: "http://h", graph: "main", fetch });
 
   await client.shadowEval({ queries: [], challenger: {} });
-  await client.suggestDataset({ limit: 12, splitSeq: 9 });
   await client.extractorDataset({ limit: 13, splitSeq: 10 });
 
   assert.deepEqual(
     calls.map((call) => call.input),
     [
       "http://h/v1/models/shadow-eval?graph=main",
-      "http://h/v1/models/suggest-dataset?graph=main&limit=12&split_seq=9",
       "http://h/v1/models/extractor-dataset?graph=main&limit=13&split_seq=10",
     ],
   );
