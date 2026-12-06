@@ -15,6 +15,16 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   job or configuration that names them answers 400. Recorded runs and serving
   defaults stay readable.
 
+- `lbbActivities(client).reason` takes `images`: files of the graph that the model
+  reads before the prompt, as SHA-256 strings or `{ file_sha256 }` objects (1 to 20
+  PNG, JPEG, WebP or GIF files, at most 5 MiB each and 24 MiB together). An empty
+  list sends nothing. The model that runs the call (`model` in the options, else its
+  workflow's) must take images, as the Claude models do: `LbbError`
+  `400 model_no_image_input` otherwise. Other refusals: `404 file_not_found` (the
+  graph does not hold the file), `400 image_unsupported`, `400 image_too_large`.
+  The images are part of the effect's request: the same `effectId` with other
+  images fails with `409 activity_effect_conflict`. New type `ReasonImage`. An
+  older server refuses the field, so send it only when a call has images.
 - `lbbActivities(client).reason` takes `model` in its options: that one call runs the
   model in place of the model choice of its workflow. It is a model id of the `extract`
   use's options (`GET /v1/models/choices?use=extract`). The call is metered, budgeted

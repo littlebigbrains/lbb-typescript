@@ -323,6 +323,7 @@ export type {
   EmbedRequest,
   EmbedResult,
   LbbActivities,
+  ReasonImage,
   ReasonOptions,
   ReasonRequest,
   ReasonResult,
