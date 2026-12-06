@@ -4,6 +4,16 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- A commit that the server still runs after about 25 seconds answers `429
+  commit_in_progress`, and the client waits for it. It sends the same request with the
+  same `Idempotency-Key` after `Retry-After` plus a little jitter, until the commit
+  answers (a replay, with `replayed: true`). These waits spend neither `maxRetries` nor
+  `retryBudgetMs`. The new option `commitWaitMs` (client option and per call, default
+  600000) bounds them: at the bound the call throws the `LbbError` with `code`
+  `commit_in_progress` and `retryable: true`. `client.commit(body, { commitWaitMs })`
+  takes it too. `onRetry` reports each wait with `errorCode: "commit_in_progress"`.
+  `attempts` now counts every request the client sent. No code needs a change.
+
 - **Removed: PostgreSQL CDC** (breaking). Little Big Brain no longer offers change data
   capture. Gone are `client.cdc`, the `CdcNamespace` type, the `cdc*` methods of
   `client.integrations` (`cdcOverview`, `cdcDiscovery`, `cdcDiscover`,

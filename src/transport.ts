@@ -9,6 +9,11 @@ export interface CallOptions {
   /** Override the client's deadline-based retry budget (ms) for this request. */
   retryBudgetMs?: number;
   /**
+   * Override the client's bound (ms) on the wait for a commit that the server
+   * answered with `429 commit_in_progress`. See `LbbClientOptions.commitWaitMs`.
+   */
+  commitWaitMs?: number;
+  /**
    * Override retry safety classification. Read-only POST namespaces set this
    * automatically. `true` retries a `429`, a `5xx` and a network failure;
    * `"rate_limited"` retries only a retryable `429`, which the server returns
@@ -342,6 +347,24 @@ export function retryDelayMs(
     opts.body !== undefined ? retryAfterFromBodyMs(opts.body) : undefined;
   if (bodyHint !== undefined) return jitterAboveFloorMs(bodyHint, rng);
   return fullJitterBackoffMs(baseDelayMs, attempt, rng);
+}
+
+/**
+ * The wait (ms) before the same commit goes again after `429
+ * commit_in_progress`: the `Retry-After` header, else the body's
+ * `retry_after_seconds`, else two seconds, plus up to a quarter of it as
+ * jitter. The server's own 2-second hint is the floor: the commit runs on, and
+ * a shorter wait only asks again before it can have ended.
+ */
+export function commitInProgressDelayMs(
+  opts: { retryAfterHeader?: string | null; body?: string } = {},
+  rng: () => number = Math.random,
+): number {
+  const floorMs =
+    parseRetryAfterMs(opts.retryAfterHeader) ??
+    (opts.body !== undefined ? retryAfterFromBodyMs(opts.body) : undefined) ??
+    2_000;
+  return floorMs + rng() * floorMs * 0.25;
 }
 
 export function parseResponseJson<T>(

@@ -359,6 +359,16 @@ export interface LbbClientOptions {
    * window is honored rather than truncated by `maxRetries`. Defaults to 60000.
    */
   retryBudgetMs?: number;
+  /**
+   * How long (ms) a request waits for a commit that the server answered with
+   * `429 commit_in_progress`. That answer means the commit runs on. The SDK
+   * sends the same request with the same `Idempotency-Key` after `Retry-After`
+   * plus a little jitter, until the commit answers. These waits count against
+   * neither `maxRetries` nor `retryBudgetMs`. At the bound the call throws the
+   * {@link LbbError} with code `commit_in_progress` (retryable). Defaults to
+   * 600000 (10 minutes); 0 never waits.
+   */
+  commitWaitMs?: number;
   /** Per-attempt timeout, including response-body reads. Defaults to 120 seconds; 0 disables it. */
   timeoutMs?: number;
   /** Called immediately before each network attempt. Bodies and credentials are never included. */

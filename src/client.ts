@@ -33,6 +33,7 @@ import type {
 import { parseSparqlResults, profileBody } from "./types.js";
 import {
   bodyMarksTerminal,
+  commitInProgressDelayMs,
   errorCodeFromBody,
   fullJitterBackoffMs,
   parseLbbError,
@@ -320,6 +321,7 @@ export class LbbClient {
   private readonly maxRetries: number;
   private readonly retryDelayMs: number;
   private readonly retryBudgetMs: number;
+  private readonly commitWaitMs: number;
   private readonly timeoutMs: number;
   private readonly onRequest?: (event: LbbRequestEvent) => void;
   private readonly onResponse?: (event: LbbResponseEvent) => void;
@@ -402,6 +404,7 @@ export class LbbClient {
     this.maxRetries = options.maxRetries ?? 6;
     this.retryDelayMs = options.retryDelayMs ?? 100;
     this.retryBudgetMs = options.retryBudgetMs ?? 60_000;
+    this.commitWaitMs = options.commitWaitMs ?? 600_000;
     this.timeoutMs = options.timeoutMs ?? 120_000;
     this.onRequest = options.onRequest;
     this.onResponse = options.onResponse;
@@ -415,6 +418,9 @@ export class LbbClient {
     }
     if (!Number.isFinite(this.retryBudgetMs) || this.retryBudgetMs < 0) {
       throw new RangeError("retryBudgetMs must be a non-negative number");
+    }
+    if (!Number.isFinite(this.commitWaitMs) || this.commitWaitMs < 0) {
+      throw new RangeError("commitWaitMs must be a non-negative number");
     }
     if (!Number.isFinite(this.timeoutMs) || this.timeoutMs < 0) {
       throw new RangeError("timeoutMs must be a non-negative number");
@@ -496,6 +502,7 @@ export class LbbClient {
         maxRetries: this.maxRetries,
         retryDelayMs: this.retryDelayMs,
         retryBudgetMs: this.retryBudgetMs,
+        commitWaitMs: this.commitWaitMs,
         timeoutMs: this.timeoutMs,
         onRequest: this.onRequest,
         onResponse: this.onResponse,
@@ -657,6 +664,10 @@ export class LbbClient {
     // Deadline is the binding limit; `maxRetries` is a secondary safety cap.
     const deadline =
       startedAt + Math.max(0, opts.retryBudgetMs ?? this.retryBudgetMs);
+    // The wait for a commit that runs on (`429 commit_in_progress`) has its
+    // own bound and spends no retry.
+    const commitDeadline =
+      startedAt + Math.max(0, opts.commitWaitMs ?? this.commitWaitMs);
     let attempts = 0;
     let response: Awaited<ReturnType<FetchLike>> | undefined;
     let text = "";
@@ -667,7 +678,7 @@ export class LbbClient {
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
       if (opts.signal?.aborted)
         throw opts.signal.reason ?? new Error("request aborted");
-      attempts = attempt + 1;
+      attempts += 1;
       const controller =
         (timeoutMs > 0 || opts.signal) && typeof AbortController !== "undefined"
           ? new AbortController()
@@ -743,6 +754,35 @@ export class LbbClient {
       } finally {
         if (timer !== undefined) clearTimeout(timer);
         opts.signal?.removeEventListener("abort", abortFromCaller);
+      }
+      // `429 commit_in_progress`: the commit runs on, and the same request
+      // with the same key finds it. Wait and send it again. The wait spends no
+      // retry and has its own bound; at the bound the 429 is thrown below.
+      if (
+        response.status === 429 &&
+        retriesStatus(retry, response.status) &&
+        errorCodeFromBody(text) === "commit_in_progress"
+      ) {
+        const waitMs = commitInProgressDelayMs({
+          retryAfterHeader: response.headers?.get("retry-after"),
+          body: text,
+        });
+        if (Date.now() + waitMs > commitDeadline) {
+          break;
+        }
+        this.onRetry?.({
+          method: method.toUpperCase(),
+          url,
+          attempt: attempts,
+          status: response.status,
+          errorCode: "commit_in_progress",
+          delayMs: waitMs,
+          elapsedMs: Math.max(0, Date.now() - startedAt),
+        });
+        await sleep(waitMs);
+        // This attempt does not count: the loop's own increment returns to it.
+        attempt -= 1;
+        continue;
       }
       if (
         response.ok ||
@@ -1257,10 +1297,11 @@ export class LbbClient {
    */
   async commit(
     body: Schemas["TripletCommitFile"],
-    opts: { idempotencyKey?: string } = {},
+    opts: { idempotencyKey?: string; commitWaitMs?: number } = {},
   ): Promise<Schemas["GraphCommitResponse"] & { commitSeq: number }> {
     const response = await this.writeFacts(body, {
       idempotencyKey: opts.idempotencyKey,
+      commitWaitMs: opts.commitWaitMs,
     });
     // A5: surface the committed sequence as `commitSeq` so the write→floor→read
     // loop reads naturally: `const { commitSeq } = await client.commit(…)`.
