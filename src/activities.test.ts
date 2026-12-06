@@ -119,6 +119,67 @@ test("reason sends the request with the step's effect id and returns the typed v
   });
 });
 
+test("reason sends images as files of the graph, and none when the list is empty", async () => {
+  const answer = {
+    body: { value: {}, model: "claude-sonnet-5-5", ...USAGE, cached: false },
+  };
+  const { lbb, seen } = activities([answer, answer, answer, answer]);
+  const first = "ab".repeat(32);
+  const second = "01".repeat(32);
+  const request = { prompt: "What is shown?", schema: { type: "object" } };
+
+  // A bare SHA-256 and the wire shape mix, and keep their order.
+  await lbb.reason(
+    { ...request, images: [first, { file_sha256: second }] },
+    { effectId: "e/photo" },
+  );
+  assert.deepEqual(seen[0]?.body, {
+    ...request,
+    images: [{ file_sha256: first }, { file_sha256: second }],
+    effect_id: "e/photo",
+  });
+
+  // An empty list is no field: an older server, which refuses `images`,
+  // still takes the call.
+  await lbb.reason({ ...request, images: [] });
+  assert.deepEqual(seen[1]?.body, request);
+  await lbb.reason(request);
+  assert.deepEqual(seen[2]?.body, request);
+
+  // The server's refusals pass through as `LbbError`s.
+  const { lbb: refused } = activities([
+    refusal("model_no_image_input", 400),
+    refusal("file_not_found", 404),
+  ]);
+  const noImages = await refused
+    .reason({ ...request, images: [first] })
+    .catch((error: unknown) => error);
+  assert.ok(noImages instanceof LbbError);
+  assert.equal(noImages.code, "model_no_image_input");
+  const missing = await refused
+    .reason({ ...request, images: [first] })
+    .catch((error: unknown) => error);
+  assert.ok(missing instanceof LbbError);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.code, "file_not_found");
+});
+
+test("captureActivities passes images of a reason call on", async () => {
+  const { lbb, seen } = activities([
+    {
+      body: { value: {}, model: "claude-sonnet-5-5", ...USAGE, cached: false },
+    },
+  ]);
+  const captured = captureActivities(lbb, { workflow: "photos" });
+  await captured.activities.reason({
+    prompt: "p",
+    schema: { type: "object" },
+    images: ["cd".repeat(32)],
+  });
+  assert.deepEqual(seen[0]?.body?.images, [{ file_sha256: "cd".repeat(32) }]);
+  assert.deepEqual(seen[0]?.body?.test, { workflow: "photos" });
+});
+
 test("reason names the attempt of a retry and sends it only then", async () => {
   const answer = {
     body: { value: {}, model: "claude-sonnet-5-5", ...USAGE, cached: false },
@@ -166,6 +227,25 @@ test("reason names the model of a call and sends it only then", async () => {
   assert.deepEqual(seen[2]?.body, {
     ...request,
     test: { workflow: "quotes" },
+    model: "claude-sonnet-5-5",
+  });
+});
+
+test("reason sends the model and the images of one call together", async () => {
+  const answer = {
+    body: { value: {}, model: "claude-sonnet-5-5", ...USAGE, cached: false },
+  };
+  const { lbb, seen } = activities([answer]);
+  const sha = "ab".repeat(32);
+  const request = { prompt: "What is shown?", schema: { type: "object" } };
+  await lbb.reason(
+    { ...request, images: [sha] },
+    { effectId: "e/photo", model: "claude-sonnet-5-5" },
+  );
+  assert.deepEqual(seen[0]?.body, {
+    ...request,
+    images: [{ file_sha256: sha }],
+    effect_id: "e/photo",
     model: "claude-sonnet-5-5",
   });
 });

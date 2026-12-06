@@ -106,11 +106,33 @@ export interface ReasonOptions extends ActivityOptions {
   attempt?: number;
 }
 
+/**
+ * An image of a `reason` call: a file of the calling graph, by its SHA-256
+ * (`FileRecord.sha256`, 64 lowercase hexadecimal characters). Give the bare
+ * string, or the wire shape `{ file_sha256 }`.
+ */
+export type ReasonImage = string | Schemas["ReasonImage"];
+
 /** A `reason` request: the prompt, an optional system prompt, the answer's JSON Schema. */
 export type ReasonRequest = Omit<
   Schemas["ReasonActivityRequest"],
-  "effect_id" | "label" | "workflow" | "attempt" | "model"
->;
+  "effect_id" | "label" | "workflow" | "attempt" | "images" | "model"
+> & {
+  /**
+   * Images of the graph's files that the model sees before the prompt, in
+   * this order: 1 to 20 PNG, JPEG, WebP or GIF files, at most 5 MiB each and
+   * 24 MiB together. The model that runs the call (the `model` option, else
+   * the workflow's) must take images (the Claude models of the Anthropic API
+   * do): `400 model_no_image_input` otherwise. A SHA-256 the graph
+   * does not hold is `404 file_not_found`; a file that is no image is `400
+   * image_unsupported`, a file past its size `400 image_too_large`. The
+   * call is priced from the input tokens the provider reports, images
+   * included, and the images are part of the effect's request: the same
+   * `effectId` with other images fails with `409 activity_effect_conflict`.
+   * An empty list sends no images. An older server refuses the field.
+   */
+  images?: ReasonImage[];
+};
 /** A `reason` answer: `value` (typed by the caller) and the usage. */
 export type ReasonResult<T> = Omit<
   Schemas["ReasonActivityResponse"],
@@ -449,6 +471,11 @@ function activityCall<B extends object>(
   };
 }
 
+/** An image of a `reason` call as the server reads it. */
+function imageBody(image: ReasonImage): Schemas["ReasonImage"] {
+  return typeof image === "string" ? { file_sha256: image } : image;
+}
+
 /** What an activity answer reports it used. */
 interface ActivityUsage {
   tokens_in?: number;
@@ -512,7 +539,8 @@ export function lbbActivities(client: LbbClient): LbbActivities {
       options: ReasonOptions = {},
     ): Promise<ReasonResult<T>> {
       const { model, attempt, ...rest } = options;
-      const { body, call, turn } = activityCall(request, rest);
+      const { images, ...plain } = request;
+      const { body, call, turn } = activityCall(plain, rest);
       if (model !== undefined) body.model = model;
       if (attempt !== undefined) body.attempt = attempt;
       return counted(
@@ -523,7 +551,9 @@ export function lbbActivities(client: LbbClient): LbbActivities {
           {
             timeoutMs: REASON_TIMEOUT_MS,
             ...call,
-            body,
+            body: images?.length
+              ? { ...body, images: images.map(imageBody) }
+              : body,
           },
         ),
       );
