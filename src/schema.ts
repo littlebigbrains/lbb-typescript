@@ -1306,7 +1306,8 @@ export interface paths {
         /** Beta, may change without notice. The read change feed of a graph that stores RDF statements: the net statements added and removed by the commits after `since`, through the head, as N-Triples. The server keeps no state for the caller, which keeps `graph_epoch` and `through` as its position. 409 `changes_unavailable`: take a snapshot (`GET /v1/graph/changes/snapshot`). 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `changes_since_beyond_head`, 400 `changes_require_rdf_native`. Blank node labels hold only within one answer */
         get: operations["get_v1_graph_changes"];
         put?: never;
-        post?: never;
+        /** Beta, may change without notice. The push of a device's changes: the statements it added and removed in its copy of a graph that stores RDF statements, as one atomic commit. `epoch` and `base` are the graph epoch and the commit of the copy. `Idempotency-Key` is required, and a repeat returns the first answer. Every removal must be in the graph, or nothing is written: 409 `push_conflict`, whose `error.details` lists, for each subject and predicate that missed, the objects the graph holds now. A statement to add that the graph holds is not an error. The check is against the head of the graph, not against `base`. 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `push_blank_node`: name nodes with IRIs. 413 `push_too_large`: a push holds at most 1 MiB. 400 `changes_require_rdf_native`. A shape set in reject mode refuses a violation as it does for a commit. The commit shows in `GET /v1/graph/changes` like any other */
+        post: operations["post_v1_graph_changes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11218,6 +11219,76 @@ export interface components {
             types: components["schemas"]["CardType"][];
         };
         /**
+         * @description The body of `POST /v1/graph/changes`: the triple-level changes a device
+         *     made to its copy, sent as one atomic commit.
+         *
+         *     A statement of `additions` that the graph holds is not an error: the push
+         *     adds it again and changes nothing. Every statement of `removals` must be in
+         *     the graph when the commit applies, or nothing is written and the answer is
+         *     `409 push_conflict`. A statement in both documents is a `400`. The
+         *     documents hold IRIs and literals: a blank node is `400 push_blank_node`.
+         *
+         *     The commit is checked against the head of the graph at the time it applies.
+         *     `base` is not part of that check.
+         */
+        GraphChangesPushRequest: {
+            /** @description The statements to add, as N-Triples, one per line. */
+            additions?: string;
+            /**
+             * Format: int64
+             * @description The commit the device's copy is at. The answer to a conflict and the
+             *     metrics use it; the check does not.
+             */
+            base: number;
+            /**
+             * Format: int64
+             * @description The graph epoch of the device's copy. Another epoch of the graph
+             *     answers `409 graph_epoch_changed`.
+             */
+            epoch: number;
+            /**
+             * @description The statements to remove, as N-Triples, one per line. Each must be in
+             *     the graph.
+             */
+            removals?: string;
+        };
+        /**
+         * @description The answer of `POST /v1/graph/changes`. The device pulls the feed through
+         *     `commit_seq`: its pending changes are then in its copy.
+         *
+         *     A repeat of the push with the same `Idempotency-Key` returns `commit_seq`,
+         *     `inserted` and `deleted` of the first answer; `head_commit_seq` is the head
+         *     at the time of the repeat.
+         */
+        GraphChangesPushResponse: {
+            /**
+             * Format: int64
+             * @description The commit that holds the push. A push that changed nothing answers the
+             *     head it found.
+             */
+            commit_seq: number;
+            /**
+             * Format: int64
+             * @description The statements the push removed.
+             */
+            deleted: number;
+            /**
+             * Format: int64
+             * @description The incarnation of the graph.
+             */
+            graph_epoch: number;
+            /**
+             * Format: int64
+             * @description The newest commit of the graph.
+             */
+            head_commit_seq: number;
+            /**
+             * Format: int64
+             * @description The statements the push added: those of `additions` the graph lacked.
+             */
+            inserted: number;
+        };
+        /**
          * @description The answer of `GET /v1/graph/changes`. The device keeps `graph_epoch` and
          *     `through` as its position.
          *
@@ -16729,6 +16800,49 @@ export interface components {
             /** Format: int64 */
             query_lag_commits: number;
             snapshot: components["schemas"]["PublishedReadSnapshotView"];
+        };
+        /**
+         * @description `error.details` of `409 push_conflict`. The head it names is the one the
+         *     push was checked against.
+         */
+        PushConflictDetails: {
+            /**
+             * @description The subject and predicate pairs with a missing removal, at most
+             *     [`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.
+             */
+            conflicts: components["schemas"]["PushConflictEntry"][];
+            /** @description `true` when the push has more conflicting pairs than `conflicts` lists. */
+            conflicts_truncated: boolean;
+            /** Format: int64 */
+            graph_epoch: number;
+            /**
+             * Format: int64
+             * @description The head the push was checked against.
+             */
+            head_commit_seq: number;
+        };
+        /**
+         * @description One subject and predicate of a `409 push_conflict`: the push removes
+         *     statements of them that the graph does not hold. Terms are N-Triples terms.
+         */
+        PushConflictEntry: {
+            /**
+             * @description The objects the graph holds now for this subject and predicate, at most
+             *     [`PUSH_CONFLICT_MAX_OBJECTS`]. The device decides: keep its value, take
+             *     this one, or ask the person.
+             */
+            current: string[];
+            /**
+             * @description The objects of the push's removals that the graph does not hold, at
+             *     most [`PUSH_CONFLICT_MAX_OBJECTS`].
+             */
+            missing: string[];
+            /** @description The predicate, as an N-Triples term. */
+            predicate: string;
+            /** @description The subject, as an N-Triples term. */
+            subject: string;
+            /** @description `true` when `missing` or `current` holds fewer terms than there are. */
+            truncated: boolean;
         };
         /** @description The answer in plain words. */
         QueryAnswer: {
@@ -40761,6 +40875,153 @@ export interface operations {
                 };
             };
             /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_graph_changes: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GraphChangesPushRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphChangesPushResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable. On metered routes, application_usage_unavailable refuses admission before execution and is retryable. On writes, application_usage_handoff_unconfirmed means execution ran but its measurement was not durably confirmed: retryable is false and clients must inspect operation state before retrying. A saved measurement preserves success even if settlement needs recovery. Completed public reads preserve their response and hand reporting to a bounded background task; an unconfirmed handoff remains an explicit reporting gap. An original rejected request keeps its original status if its NoCharge acknowledgement fails. */
             503: {
                 headers: {
                     /** @description API contract version used for the response */
