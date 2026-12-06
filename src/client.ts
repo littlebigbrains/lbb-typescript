@@ -1934,15 +1934,6 @@ export class LbbClient {
     );
   }
 
-  /** Suggest-ranker examples at or before an optional signal split. */
-  suggestDataset(
-    opts: { limit?: number; splitSeq?: number } = {},
-  ): Promise<Schemas["SuggestDatasetResponse"]> {
-    return this.request("GET", "/v1/models/suggest-dataset", {
-      query: { limit: opts.limit, split_seq: opts.splitSeq },
-    });
-  }
-
   /** Extractor examples at or before an optional signal split. */
   extractorDataset(
     opts: { limit?: number; splitSeq?: number } = {},
