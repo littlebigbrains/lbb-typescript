@@ -1306,7 +1306,7 @@ export interface paths {
         /** Beta, may change without notice. The read change feed of a graph that stores RDF statements: the net statements added and removed by the commits after `since`, through the head, as N-Triples. The server keeps no state for the caller, which keeps `graph_epoch` and `through` as its position. 409 `changes_unavailable`: take a snapshot (`GET /v1/graph/changes/snapshot`). 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `changes_since_beyond_head`, 400 `changes_require_rdf_native`. Blank node labels hold only within one answer */
         get: operations["get_v1_graph_changes"];
         put?: never;
-        /** Beta, may change without notice. The push of a device's changes: the statements it added and removed in its copy of a graph that stores RDF statements, as one atomic commit. `epoch` and `base` are the graph epoch and the commit of the copy. `Idempotency-Key` is required, and a repeat returns the first answer. A statement to add that the graph holds, and a statement to remove that the graph lacks, are not errors: the commit leaves them out, and a push that changes nothing makes no commit. A push that removes a statement the graph lacks and adds another statement with the same subject and predicate replaces a value that has changed. Nothing is written: 409 `push_conflict`, whose `error.details` lists, for each such subject and predicate, the missing objects and the objects the graph holds now. The check is against the head of the graph, not against `base`. 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `push_blank_node`: name nodes with IRIs. 413 `push_too_large`: a push holds at most 1 MiB. 400 `changes_require_rdf_native`. A shape set in reject mode refuses a violation as it does for a commit. The commit shows in `GET /v1/graph/changes` like any other */
+        /** Beta, may change without notice. The push of a device's changes: the statements it added and removed in its copy of a graph that stores RDF statements, as one atomic commit. `epoch` and `base` are the graph epoch and the commit of the copy. `Idempotency-Key` is required, and a repeat returns the first answer. A statement to add that the graph holds, and a statement to remove that the graph lacks, are not errors: the commit leaves them out, and a push that changes nothing makes no commit. A push that removes a statement the graph lacks and adds a statement with the same subject and predicate that the graph lacks too replaces a value that has changed. Nothing is written: 409 `push_conflict`, whose `error.details` lists, for each such subject and predicate, the missing objects and the objects the graph holds now. When the graph holds every statement that the push adds for that subject and predicate, another device made the same change first: that is no conflict, and the push leaves the pair out. The check is against the head of the graph, not against `base`. 409 `graph_epoch_changed`: the graph was created again, discard the copy. 400 `push_blank_node`: name nodes with IRIs. 413 `push_too_large`: a push holds at most 1 MiB. 400 `changes_require_rdf_native`. A shape set in reject mode refuses a violation as it does for a commit. The commit shows in `GET /v1/graph/changes` like any other */
         post: operations["post_v1_graph_changes"];
         delete?: never;
         options?: never;
@@ -11226,8 +11226,11 @@ export interface components {
          *     adds it again and changes nothing. A statement of `removals` that the graph
          *     lacks is not an error either: it is already removed, and the push leaves it
          *     out. It is a conflict only when the push also adds a statement with the same
-         *     subject and predicate: the push replaces a value that has changed, nothing
-         *     is written, and the answer is `409 push_conflict`. A push that changes
+         *     subject and predicate, and the graph lacks at least one of the statements
+         *     that the push adds for that subject and predicate: the push replaces a value
+         *     that has changed, nothing is written, and the answer is `409 push_conflict`.
+         *     When the graph holds all of them, another device made the same change first:
+         *     that is no conflict, and the push leaves the pair out. A push that changes
          *     nothing makes no commit. A statement in both documents is a `400`. The
          *     documents hold IRIs and literals: a blank node is `400 push_blank_node`.
          *
@@ -11252,7 +11255,7 @@ export interface components {
             /**
              * @description The statements to remove, as N-Triples, one per line. One that the
              *     graph lacks is left out, unless `additions` holds a statement with its
-             *     subject and predicate: that is a `409 push_conflict`.
+             *     subject and predicate that the graph lacks: that is a `409 push_conflict`.
              */
             removals?: string;
         };
@@ -16812,7 +16815,7 @@ export interface components {
         PushConflictDetails: {
             /**
              * @description The subject and predicate pairs that the push replaces and that
-             *     changed (a missing removal and an addition), at most
+             *     changed (a missing removal, and an addition that the graph lacks), at most
              *     [`PUSH_CONFLICT_MAX_PAIRS`], in the order of their N-Triples text.
              */
             conflicts: components["schemas"]["PushConflictEntry"][];
