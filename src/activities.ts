@@ -82,8 +82,20 @@ export interface ActivityOptions extends CallOptions {
   instance?: string;
 }
 
-/** The options of a `reason` call: those of every model activity, and the attempt. */
+/** The options of a `reason` call: those of every model activity, the model and the attempt. */
 export interface ReasonOptions extends ActivityOptions {
+  /**
+   * The model of this call, in place of the one the model choices give the
+   * workflow: a model id of the `extract` use's `options`
+   * (`GET /v1/models/choices?use=extract`), such as `claude-sonnet-5-5`. The
+   * call is metered, budgeted and logged as any other. The model is part of
+   * the request an `effectId` keeps: send a second call on another model
+   * under its own `effectId` (for example `${s.effectId}.2`). A model the
+   * use cannot run fails with `400 model_choice_unsupported`, one the server
+   * has no key for with `409 model_choice_unavailable`. Leave it out to run
+   * the workflow's choice; an older server refuses the field.
+   */
+  model?: string;
   /**
    * Which attempt of one reading this call is, 1 to 10: a workflow that
    * retries a failed answer sends `2` for its retry, and the call log names
@@ -97,7 +109,7 @@ export interface ReasonOptions extends ActivityOptions {
 /** A `reason` request: the prompt, an optional system prompt, the answer's JSON Schema. */
 export type ReasonRequest = Omit<
   Schemas["ReasonActivityRequest"],
-  "effect_id" | "label" | "workflow" | "attempt"
+  "effect_id" | "label" | "workflow" | "attempt" | "model"
 >;
 /** A `reason` answer: `value` (typed by the caller) and the usage. */
 export type ReasonResult<T> = Omit<
@@ -403,6 +415,7 @@ function activityCall<B extends object>(
     effect_id?: string;
     label?: string;
     workflow?: Schemas["ActivityWorkflow"];
+    model?: string;
     attempt?: number;
   };
   call: CallOptions;
@@ -498,8 +511,9 @@ export function lbbActivities(client: LbbClient): LbbActivities {
       request: ReasonRequest,
       options: ReasonOptions = {},
     ): Promise<ReasonResult<T>> {
-      const { attempt, ...rest } = options;
+      const { model, attempt, ...rest } = options;
       const { body, call, turn } = activityCall(request, rest);
+      if (model !== undefined) body.model = model;
       if (attempt !== undefined) body.attempt = attempt;
       return counted(
         turn,

@@ -257,6 +257,10 @@ const answer = await ctx.step("define-p3", (s) =>
 console.log(answer.value.code, answer.cost_micro_usd);
 ```
 
+`reason` runs the model your model choices give the workflow. Pass `model`
+in the options to run one call on another model, a model id of
+`GET /v1/models/choices?use=extract`. Give that call its own `effectId`.
+
 The calls count against the environment's model budget for workflows
 (`429 workflow_budget_exceeded` past it). A request that is too large for
 the model fails with `422 activity_request_refused`: `isActivityRefused`
