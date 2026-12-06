@@ -138,6 +138,38 @@ test("reason names the attempt of a retry and sends it only then", async () => {
   });
 });
 
+test("reason names the model of a call and sends it only then", async () => {
+  const answer = {
+    body: { value: {}, model: "claude-sonnet-5-5", ...USAGE, cached: false },
+  };
+  const { lbb, seen } = activities([answer, answer, answer]);
+  const request = { prompt: "p", schema: { type: "object" } };
+  await lbb.reason(request, { effectId: "e/quote" });
+  const strong = await lbb.reason(request, {
+    effectId: "e/quote.2",
+    model: "claude-sonnet-5-5",
+  });
+  // A capture keeps the model, beside its test marker.
+  await captureActivities(lbb, { workflow: "quotes" }).activities.reason(
+    request,
+    { model: "claude-sonnet-5-5" },
+  );
+
+  assert.equal(strong.model, "claude-sonnet-5-5");
+  // A call that names no model sends no field an older server would refuse.
+  assert.deepEqual(seen[0]?.body, { ...request, effect_id: "e/quote" });
+  assert.deepEqual(seen[1]?.body, {
+    ...request,
+    effect_id: "e/quote.2",
+    model: "claude-sonnet-5-5",
+  });
+  assert.deepEqual(seen[2]?.body, {
+    ...request,
+    test: { workflow: "quotes" },
+    model: "claude-sonnet-5-5",
+  });
+});
+
 test("a call without an effect id sends neither effect_id nor label", async () => {
   const { lbb, seen } = activities([
     { body: { answers: {}, model: "jev", ...USAGE, cached: false } },

@@ -3954,7 +3954,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The reasoning model answers `prompt` (with an optional `system`) as JSON that follows `schema`. Counts against the stack's workflow model budget and is written to the call log (job `reason`). With `effect_id` (a workflow step's `effectId`) the answer is kept, and the same request again returns it with `cached: true` at no cost (409 `activity_effect_conflict` for another request under the same `effect_id`; 422 `activity_request_refused` when the provider refuses the request or the model gives no usable answer; 429 `workflow_budget_exceeded`; 503 `activity_model_unavailable`) With `workflow` (the turn that makes the call: `identity`, `turn`, `run_id`, `instance`; the TypeScript SDK sets it), the call log names the run in `origin.run`; its shape only is checked (400 `invalid_request` with `param: workflow`) */
+        /** The reasoning model answers `prompt` (with an optional `system`) as JSON that follows `schema`. Counts against the stack's workflow model budget and is written to the call log (job `reason`). With `model` (a model id of the `extract` use's `options`, `GET /v1/models/choices`), this call runs that model in place of the choice of its workflow, and its log entry names no `choice` (400 `model_choice_unsupported` for a model the use cannot run, 409 `model_choice_unavailable` when this server holds no key for its provider or cannot price it). With `effect_id` (a workflow step's `effectId`) the answer is kept, and the same request again returns it with `cached: true` at no cost (409 `activity_effect_conflict` for another request under the same `effect_id`; 422 `activity_request_refused` when the provider refuses the request or the model gives no usable answer; 429 `workflow_budget_exceeded`; 503 `activity_model_unavailable`) With `workflow` (the turn that makes the call: `identity`, `turn`, `run_id`, `instance`; the TypeScript SDK sets it), the call log names the run in `origin.run`; its shape only is checked (400 `invalid_request` with `param: workflow`) */
         post: operations["post_v1_workflows_activities_reason"];
         delete?: never;
         options?: never;
@@ -17992,6 +17992,19 @@ export interface components {
              * @description Output tokens at most: 1 to 32,000, default 8,000.
              */
             max_tokens?: number | null;
+            /**
+             * @description The model of this call, in place of the one the model choices give its
+             *     workflow: the `model` id of one of the `extract` use's `options`
+             *     (`GET /v1/models/choices?use=extract`), such as `claude-sonnet-5-5`.
+             *     The call runs it at the effort a choice without one takes. It is
+             *     metered, budgeted and logged as any other call, and its call log entry
+             *     names no `choice`. Part of the effect's request hash. `400
+             *     model_choice_unsupported` for a model the use cannot run, `409
+             *     model_choice_unavailable` when this server holds no key for its
+             *     provider or cannot price it. Added 2026-12-05; an older server refuses
+             *     the field.
+             */
+            model?: string | null;
             /** @description What to answer. Not empty; with `system`, at most 200,000 characters. */
             prompt: string;
             /**
