@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+## 0.39.0 (2026-12-07)
+
 - The agent step reads a page of any file that holds a parsed result, such as an
   image an OCR worker read: `files.read` with `page=N` reads its stored pages, as
   `ground` does. Before, an image answered `unsupported_media_type`. Text and
