@@ -14693,7 +14693,7 @@ export interface components {
             effort?: string | null;
             /** @description The provider's model id (`claude-haiku-5-5`, `jev-latest`). */
             model: string;
-            /** @description `anthropic`, `typesafe` or `mock`. */
+            /** @description `anthropic`, `google`, `google-ai-studio`, `typesafe` or `mock`. */
             provider: string;
         };
         /** @description `GET /v1/models/trials/options?graph`. */
