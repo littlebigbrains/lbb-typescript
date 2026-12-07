@@ -31,7 +31,7 @@ import type { Schemas } from "./types.js";
 export type Sandbox = Schemas["Sandbox"];
 /** A command record: its status, exit code, output tails and (for a `run`) its `result`. */
 export type SandboxCommand = Schemas["SandboxCommand"];
-/** A saved template version, or a base template (`lbb/python`, `lbb/node`, `lbb/shell`). */
+/** A saved template version, or a base template (`lbb/python`, `lbb/node`, `lbb/shell`, `lbb/ocr`). */
 export type SandboxTemplate = Schemas["SandboxTemplate"];
 /** A file or directory of a sandbox's `/workspace`. */
 export type SandboxFile = Schemas["SandboxFile"];
@@ -133,8 +133,8 @@ export interface SandboxLimits {
 /** What a sandbox is made from: the template, the limits, its life. */
 export interface SandboxSpec extends CallOptions {
   /**
-   * A base template (`lbb/python`, the default, `lbb/node`, `lbb/shell`), a
-   * saved template's name (its newest version) or one version's `sbt_` id.
+   * A base template (`lbb/python`, the default, `lbb/node`, `lbb/shell`,
+   * `lbb/ocr`), a saved template's name (its newest version) or one version's `sbt_` id.
    */
   template?: string;
   limits?: SandboxLimits;
