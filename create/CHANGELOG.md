@@ -2,6 +2,15 @@
 
 All notable changes to the `@littlebigbrain/create` package are documented here.
 
+## 0.10.0 (2026-12-07)
+
+- A new project requires `@littlebigbrain/client` ^0.39.0, and a
+  `--lang python` project `littlebigbrain>=0.39.0`. The client release removes
+  `suggestDataset` and the legacy BM25 types, and adds `images` and `model` to
+  `reason`. No template calls the removed methods.
+- The `values-extract` template names the page of the file where an instance is
+  defined as the source of its values.
+
 ## 0.9.1 (2026-11-03)
 
 - Refresh the template samples and answer keys with synthetic examples.
