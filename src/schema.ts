@@ -12049,6 +12049,12 @@ export interface components {
         /** @description What a verified quote shows of its file. */
         GroundEvidence: {
             /**
+             * @description For a page, the parser whose stored pages the quote was verified in
+             *     (`poppler-26.03.0`, `ti-tesseract-5.5-psm11`): the parser the file's
+             *     record names. Absent for a line or a row.
+             */
+            parser?: string | null;
+            /**
              * @description The quote as the file holds it: white space folded to single spaces,
              *     at most 600 characters.
              */
@@ -12079,10 +12085,12 @@ export interface components {
             /** @description The file that states the value, and the upload the proposal read. */
             file: components["schemas"]["GroundFile"];
             /**
-             * @description The place in the file: `page=N` for a parsed PDF (from 1), `line=a,b`
-             *     for text and Markdown (RFC 5147: `line=39,44` is lines 40 to 44),
-             *     `row=a-b` or `row=n` for CSV and TSV (RFC 7111: from 1, the header is
-             *     row 1).
+             * @description The place in the file: `page=N` for a parsed PDF, or for any other
+             *     file whose record holds a parsed result, such as an image read by an
+             *     OCR worker (from 1, in the pages of the parser the record names),
+             *     `line=a,b` for text and Markdown (RFC 5147: `line=39,44` is lines 40
+             *     to 44), `row=a-b` or `row=n` for CSV and TSV (RFC 7111: from 1, the
+             *     header is row 1).
              */
             locator: string;
             /** @description The IRI of the property (`https://littlebigbrain.com/p/width_cm`). */
