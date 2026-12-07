@@ -4,6 +4,11 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- The agent step reads a page of any file that holds a parsed result, such as an
+  image an OCR worker read: `files.read` with `page=N` reads its stored pages, as
+  `ground` does. Before, an image answered `unsupported_media_type`. Text and
+  tables keep their `line=` and `row=` places.
+
 - The legacy BM25 engine is removed. `suggestDataset` and its route
   `GET /v1/models/suggest-dataset` are gone. The types `FullText*`,
   `SearchSuggest*`, `SearchSuggestion`, `SuggestContext`, `SuggestedQuery`,

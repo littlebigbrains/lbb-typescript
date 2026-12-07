@@ -286,6 +286,12 @@ export interface AgentFileRecord {
   document?: string;
   /** A generated output: never evidence. */
   generated: boolean;
+  /**
+   * The record holds a `parsed` result: the file has stored pages, so a page
+   * locator reads them whatever the media type is (an image an OCR worker
+   * read, for one). Absent reads as false.
+   */
+  parsed?: boolean;
 }
 
 /** What the prompt shows of the ontology. */
@@ -1759,8 +1765,10 @@ async function measure(
   sha: string,
   media: string,
   signal: AbortSignal,
+  parsed = false,
+  locator?: string,
 ): Promise<FileSize | undefined> {
-  const kind = placeKind(media);
+  const kind = placeKind(media, parsed, locator);
   if (kind === null) return undefined;
   if (kind === "page") {
     const read = await host.filePages(sha, 0, 1, signal);
@@ -1862,7 +1870,7 @@ async function filesRead(
         "source_generated",
         "the file is a generated output, not a source",
       );
-    const checked = placeOf(info.contentType, locator);
+    const checked = placeOf(info.contentType, locator, info.parsed === true);
     if (!checked.ok) {
       // The model asks again: tell it how long the file is, when that is known.
       const known = sha;
@@ -1870,7 +1878,14 @@ async function filesRead(
         checked.error === "unsupported_media_type"
           ? undefined
           : await advisory(signal, () =>
-              measure(host, known, info.contentType, signal),
+              measure(
+                host,
+                known,
+                info.contentType,
+                signal,
+                info.parsed === true,
+                locator,
+              ),
             );
       return refusedPlace(checked.error, info.contentType, locator, size);
     }
@@ -2335,7 +2350,7 @@ async function placeTextOf(
 ): Promise<string | undefined> {
   try {
     const info = await host.fileRecord(sha256, signal);
-    const checked = placeOf(info.contentType, locator);
+    const checked = placeOf(info.contentType, locator, info.parsed === true);
     if (!checked.ok) return undefined;
     const place = checked.place;
     if (place.kind === "page") {

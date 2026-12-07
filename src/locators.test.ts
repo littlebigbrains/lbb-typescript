@@ -12,6 +12,7 @@ import {
   parsePlace,
   placeCount,
   placeKind,
+  placeOf,
   readPlace,
   tableRows,
   textLines,
@@ -90,6 +91,25 @@ test("a locator is parsed into its parts", () => {
     from: 0,
     to: 123456789012,
   });
+});
+
+test("a file with a parsed result takes page locators whatever its media type", () => {
+  // An image an OCR worker read has stored pages, as `ground` reads them.
+  assert.equal(placeKind("image/jpeg", true), "page");
+  assert.equal(placeKind("image/jpeg", false), null);
+  assert.deepEqual(placeOf("image/jpeg", "page=1", true), {
+    ok: true,
+    place: { kind: "page", page: 1 },
+  });
+  assert.deepEqual(placeOf("image/jpeg", "page=1"), {
+    ok: false,
+    error: "unsupported_media_type",
+  });
+  // Text and tables keep their own places next to the pages.
+  assert.equal(placeKind("text/plain", true, "line=0,2"), "line");
+  assert.equal(placeKind("text/plain", true, "page=1"), "page");
+  assert.equal(placeKind("text/csv", true, "row=2"), "row");
+  assert.equal(placeKind("application/pdf", true), "page");
 });
 
 test("a media type has the kind of place the shared cases give it", () => {

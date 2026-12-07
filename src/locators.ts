@@ -22,7 +22,23 @@ export type PlaceRead =
  * read as the file's record holds it, exactly as the server reads it
  * (`MediaKind::of`): no case folding, no parameters.
  */
-export function placeKind(media: string): "line" | "row" | "page" | null {
+export function placeKind(
+  media: string,
+  parsed = false,
+  locator?: string,
+): "line" | "row" | "page" | null {
+  const byType = placeKindOfType(media);
+  // A file whose record holds a `parsed` result (an image an OCR worker
+  // read, for one) has stored pages, and a page locator reads them whatever
+  // the media type is, as `ground` does. Text and tables keep their own
+  // places next to the pages.
+  if (!parsed || byType === "page") return byType;
+  if (byType !== null && !(locator ?? "").startsWith("page=")) return byType;
+  return "page";
+}
+
+/** The kind of place a media type has by itself, with no parsed pages. */
+function placeKindOfType(media: string): "line" | "row" | "page" | null {
   switch (media) {
     case "text/plain":
     case "text/markdown":
@@ -178,8 +194,9 @@ const separatorOf = (media: string): "," | "\t" =>
 export function placeOf(
   media: string,
   locator: string,
+  parsed = false,
 ): { ok: true; place: Place } | { ok: false; error: PlaceError } {
-  const kind = placeKind(media);
+  const kind = placeKind(media, parsed, locator);
   if (kind === null) return { ok: false, error: "unsupported_media_type" };
   const scheme = schemeOf(locator);
   if (scheme === null) return { ok: false, error: "malformed" };
