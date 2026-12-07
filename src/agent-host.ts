@@ -121,6 +121,7 @@ export function lbbAgentHost(
         contentType: record.content_type,
         ...(record.document ? { document: record.document } : {}),
         generated: generated(record),
+        parsed: record.parse?.status === "parsed",
       };
     },
     fileBytes(sha256, range, signal) {
