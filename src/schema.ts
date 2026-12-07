@@ -3590,7 +3590,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The saved templates of the environment, newest version first. A name resolves to its newest version; each save of a name is a version with its own id. The base templates LBB publishes are read by id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`). 409 `sandbox_not_enabled` */
+        /** The saved templates of the environment, newest version first. A name resolves to its newest version; each save of a name is a version with its own id. The base templates LBB publishes are read by id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`, `sbt_lbb_ocr`). 409 `sandbox_not_enabled` */
         get: operations["get_v1_sandboxes_templates"];
         put?: never;
         /** Save a template: a base template, the `run` code (64 KiB), limits, a command timeout and a default config. Each call writes a new immutable version with a new `sbt_` id, and the name then resolves to it. `files` are Files from their named source graphs (`{path, source_graph, source_sha256}`, 64 at most and 16 MiB together): the server copies them into `/workspace` when a sandbox of the template first starts, before the sandbox is `running`. A file the graph does not hold is refused with 404 `file_not_found`; a path outside `/workspace` with 400 `sandbox_path_invalid`. `network` says whether a sandbox of the template has network: HTTPS to public hosts through the proxy of the host. Left out, the default of the server applies. A create may overrule it, and the choice is read again when a sandbox is created. The optional `Idempotency-Key` makes a repeat answer the same version; the same key with another body answers 409 `idempotency_conflict`. 400 `sandbox_limits_invalid`, 403 `sandbox_plan_unavailable` (a Free account), 409 `sandbox_not_enabled` */
@@ -3608,7 +3608,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One template version by its id (`sbt_`), or a base template by its id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`). 404 `sandbox_template_not_found` */
+        /** One template version by its id (`sbt_`), or a base template by its id (`sbt_lbb_python`, `sbt_lbb_node`, `sbt_lbb_shell`, `sbt_lbb_ocr`). 404 `sandbox_template_not_found` */
         get: operations["get_v1_sandboxes_templates_get"];
         put?: never;
         post?: never;
@@ -20129,7 +20129,7 @@ export interface components {
          * @description A saved template: a base image, the `run` code, files, limits, a timeout
          *     and a default config. Each create of a name is a new immutable version
          *     with its own id; a name resolves to its newest version. The base
-         *     templates LBB publishes (`lbb/python`, `lbb/node`, `lbb/shell`) are
+         *     templates LBB publishes (`lbb/python`, `lbb/node`, `lbb/shell`, `lbb/ocr`) are
          *     templates with `builtin: true`.
          */
         SandboxTemplate: {
@@ -20180,8 +20180,8 @@ export interface components {
         /** @description `POST /v1/sandboxes/templates`: save a new version of a template. */
         SandboxTemplateCreateRequest: {
             /**
-             * @description A base template: `lbb/python` (the default), `lbb/node` or
-             *     `lbb/shell`.
+             * @description A base template: `lbb/python` (the default), `lbb/node`,
+             *     `lbb/shell` or `lbb/ocr`.
              */
             base?: string | null;
             /** @description The `run` code, 64 KiB at most. */
