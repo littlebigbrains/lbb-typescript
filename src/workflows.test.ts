@@ -205,6 +205,48 @@ test("continuous claims never replay a lost response or another refusal", async 
   }
 });
 
+test("a continuous worker waits and claims again after a gateway's 504 page", async () => {
+  let calls = 0;
+  let second!: () => void;
+  const claimedAgain = new Promise<void>((resolve) => {
+    second = resolve;
+  });
+  const stop = new AbortController();
+  const client = new LbbClient({
+    baseUrl: "http://localhost:7400",
+    maxRetries: 0,
+    fetch: async () => {
+      calls++;
+      if (calls === 1)
+        return new Response("<html><body>504 Gateway Time-out</body></html>", {
+          status: 504,
+          headers: { "content-type": "text/html" },
+        });
+      second();
+      return new Response(JSON.stringify({ task: null }), { status: 200 });
+    },
+  });
+  const definition = workflow({
+    name: "counter",
+    version: "v1",
+    initialState: 0,
+    async onMessage(_ctx, state) {
+      return { state };
+    },
+  });
+  const started = Date.now();
+  const running = new WorkflowWorker(client, [definition], {
+    worker: "test",
+  }).run({ signal: stop.signal });
+  // The first wait is 5 s plus at most a fifth; the loop does not end.
+  await claimedAgain;
+  const waited = Date.now() - started;
+  stop.abort();
+  await running;
+  assert.ok(waited >= 4_900, `waited ${waited} ms`);
+  assert.ok(calls >= 2);
+});
+
 test("a claim that reaches its own deadline aborts without being replayed", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let calls = 0;
