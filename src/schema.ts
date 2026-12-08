@@ -20737,7 +20737,7 @@ export interface components {
          *     token is refused.
          * @enum {string}
          */
-        ScopedOperation: "read" | "review" | "files" | "model_keys";
+        ScopedOperation: "read" | "review" | "files" | "model_keys" | "workflows_read";
         /**
          * @description Mint a short-lived credential. `operations` says what it may do, and the
          *     default is `read`. Issuing credentials requires an environment
