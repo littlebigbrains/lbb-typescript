@@ -214,7 +214,7 @@ export class WorkflowTurnReader {
       path: string,
       options: RequestOptions = {},
     ): Promise<T> => {
-      const operation = agentOperation(method, path);
+      const operation = agentOperation(method, path, options.query);
       if (!operation) return refuse("The hosted agent cannot call this route");
       if (options.rawBody !== undefined)
         return refuse("The hosted agent sends JSON only");
@@ -514,7 +514,11 @@ export class WorkflowTurnReader {
 }
 
 /** Exact reviewed host route set; descendants and control routes have no grant. */
-function agentOperation(method: string, path: string): Operation | undefined {
+function agentOperation(
+  method: string,
+  path: string,
+  query?: Record<string, unknown>,
+): Operation | undefined {
   if (
     (method === "POST" && path === "/v1/query/sparql-text") ||
     (method === "GET" &&
@@ -542,14 +546,27 @@ function agentOperation(method: string, path: string): Operation | undefined {
   if (method === "GET" && path === "/v1/workflows/named/revisions/get")
     return "revision_read";
   if (method === "POST" && path === "/v1/graph/commit") return "owned_write";
-  return sandboxOperation(method, path);
+  return sandboxOperation(method, path, query);
 }
 
 /**
  * The sandbox grants of a turn (`sandbox_read`, `sandbox_write`): the routes of
- * the turn's own sandboxes. Templates and the budget have no grant.
+ * the turn's own sandboxes. Templates and the budget have no grant. The keep of
+ * a workspace file (`POST /v1/files` with `source_sandbox` or `source_path`) is
+ * under `sandbox_write` too; any other upload has no grant here.
  */
-function sandboxOperation(method: string, path: string): Operation | undefined {
+function sandboxOperation(
+  method: string,
+  path: string,
+  query?: Record<string, unknown>,
+): Operation | undefined {
+  if (
+    method === "POST" &&
+    path === "/v1/files" &&
+    query !== undefined &&
+    (query.source_sandbox !== undefined || query.source_path !== undefined)
+  )
+    return "sandbox_write";
   if (
     method === "GET" &&
     [
