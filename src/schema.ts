@@ -1236,7 +1236,7 @@ export interface paths {
         };
         /** A parsed file's pages `from` (inclusive) to `to` (exclusive), 0-based, at most 50 (default 10): lines and words with boxes normalized to the page, origin top left. 404 `file_not_parsed` before the parse */
         get: operations["get_v1_files_pages"];
-        /** Store what a parser outside the server made of a file (LBB's hosted `documents.parse`): `status` `parsed` with every page (at most 2,000, the shape `GET /v1/files/pages` serves; a page with no lines may leave out its size), or `failed` or `unsupported` with its `error`. The pages are stored once under the parser id; the same pages again store nothing (`stored: false`), other pages under the same id are 409 `file_pages_conflict`. The file's record holds one parse of its live upload, and `GET /v1/files/pages` serves its pages: a `parsed` upload replaces any parse (the latest wins); a `failed` or `unsupported` upload never replaces a `parsed` one, from any parser, and answers 200 with the kept parse (`stored: false`). 400 `file_pages_invalid`, 404 `file_not_found` */
+        /** Store what a parser outside the server made of a file (LBB's hosted `documents.parse`): `status` `parsed` with every page (at most 2,000, the shape `GET /v1/files/pages` serves; a page with no lines may leave out its size), or `failed` or `unsupported` with its `error`. The pages are stored once under the parser id; the same pages again store nothing (`stored: false`), other pages under the same id are 409 `file_pages_conflict`. The file's record holds one parse of its live upload, and `GET /v1/files/pages` serves its pages: a `parsed` upload replaces any parse (the latest wins), unless another parser's `parsed` result has fewer pages that need OCR (`ocr_pages`); a `failed` or `unsupported` upload never replaces a `parsed` one, from any parser. An upload the record keeps its parse against answers 200 with the kept parse (`stored: false`). 400 `file_pages_invalid`, 404 `file_not_found` */
         put: operations["put_v1_files_pages"];
         post?: never;
         delete?: never;
@@ -10231,9 +10231,10 @@ export interface components {
         /**
          * @description The answer of `PUT /v1/files/pages`. `status`, `parser` and `page_count`
          *     are the parse the file's record holds for the upload after the call. They
-         *     are the request's own, except for a `failed` or `unsupported` request
-         *     against a record that holds a `parsed` result of the same upload: that
-         *     result is kept, and the fields name it.
+         *     are the request's own, except for an upload the record keeps its parse
+         *     against: a `failed` or `unsupported` upload against a `parsed` result of the
+         *     same upload, or a `parsed` upload with more pages that need OCR than a
+         *     `parsed` result of another parser. The fields then name the kept parse.
          */
         FilePagesPutResponse: {
             /** Format: int32 */
@@ -10242,9 +10243,9 @@ export interface components {
             sha256: string;
             status: string;
             /**
-             * @description False when no pages were written: the same pages were stored before
-             *     under this parser id, or the request holds none (`failed`,
-             *     `unsupported`).
+             * @description True when this call stored the pages and the record names them. False
+             *     when the same pages were stored before under this parser id, the request
+             *     holds none (`failed`, `unsupported`), or the record kept another parse.
              */
             stored: boolean;
         };
