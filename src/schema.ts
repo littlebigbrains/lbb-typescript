@@ -1236,7 +1236,7 @@ export interface paths {
         };
         /** A parsed file's pages `from` (inclusive) to `to` (exclusive), 0-based, at most 50 (default 10): lines and words with boxes normalized to the page, origin top left. 404 `file_not_parsed` before the parse */
         get: operations["get_v1_files_pages"];
-        /** Store what a parser outside the server made of a file (LBB's hosted `documents.parse`): `status` `parsed` with every page (at most 2,000, the shape `GET /v1/files/pages` serves), or `failed` or `unsupported` with its `error`. The pages are stored once under the parser id; the same pages again store nothing (`stored: false`), other pages under the same id are 409 `file_pages_conflict`. The file's record gets the parse, so `GET /v1/files/pages` serves the pages. 400 `file_pages_invalid`, 404 `file_not_found` */
+        /** Store what a parser outside the server made of a file (LBB's hosted `documents.parse`): `status` `parsed` with every page (at most 2,000, the shape `GET /v1/files/pages` serves; a page with no lines may leave out its size), or `failed` or `unsupported` with its `error`. The pages are stored once under the parser id; the same pages again store nothing (`stored: false`), other pages under the same id are 409 `file_pages_conflict`. The file's record holds one parse of its live upload, and `GET /v1/files/pages` serves its pages: a `parsed` upload replaces any parse (the latest wins); a `failed` or `unsupported` upload never replaces a `parsed` one, from any parser, and answers 200 with the kept parse (`stored: false`). 400 `file_pages_invalid`, 404 `file_not_found` */
         put: operations["put_v1_files_pages"];
         post?: never;
         delete?: never;
@@ -10228,7 +10228,13 @@ export interface components {
              */
             uploaded_at: string;
         };
-        /** @description The answer of `PUT /v1/files/pages`. */
+        /**
+         * @description The answer of `PUT /v1/files/pages`. `status`, `parser` and `page_count`
+         *     are the parse the file's record holds for the upload after the call. They
+         *     are the request's own, except for a `failed` or `unsupported` request
+         *     against a record that holds a `parsed` result of the same upload: that
+         *     result is kept, and the fields name it.
+         */
         FilePagesPutResponse: {
             /** Format: int32 */
             page_count?: number | null;
@@ -10236,8 +10242,9 @@ export interface components {
             sha256: string;
             status: string;
             /**
-             * @description False when the same pages were stored before under this parser id:
-             *     nothing was written.
+             * @description False when no pages were written: the same pages were stored before
+             *     under this parser id, or the request holds none (`failed`,
+             *     `unsupported`).
              */
             stored: boolean;
         };
@@ -20614,6 +20621,8 @@ export interface components {
          * @enum {string}
          */
         SchemaWriteEnforcementTiming: "write_time" | "write_time_full_scan" | "after_publication";
+        /** @enum {string} */
+        ScopedEnvironmentGrantKind: "environment";
         /**
          * @description An environment administrator selects resources; the server resolves their
          *     current incarnations and authority revisions before signing the credential.
@@ -20624,6 +20633,9 @@ export interface components {
         } | {
             kind: components["schemas"]["ScopedNamespaceGrantKind"];
             namespace_id: string;
+        } | {
+            graph_id?: string | null;
+            kind: components["schemas"]["ScopedEnvironmentGrantKind"];
         };
         /** @enum {string} */
         ScopedGraphGrantKind: "graph";

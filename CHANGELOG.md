@@ -11,6 +11,12 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   `ground` does. Before, an image answered `unsupported_media_type`. Text and
   tables keep their `line=` and `row=` places.
 
+- `WorkflowWorker.run()` no longer stops when a claim gets an answer that LBB is
+  unavailable or busy: status 429, 502, 503 or 504, also a gateway's HTML page. It waits
+  (5 s, doubling to 5 minutes, or the server's `Retry-After`) and claims again. A claim
+  that got no answer, and every other refusal, still end `run()`. `runOnce()` is
+  unchanged. No code needs a change.
+
 - The legacy BM25 engine is removed. `suggestDataset` and its route
   `GET /v1/models/suggest-dataset` are gone. The types `FullText*`,
   `SearchSuggest*`, `SearchSuggestion`, `SuggestContext`, `SuggestedQuery`,

@@ -228,6 +228,39 @@ export function lbbWaitMs(waits: number, retryAfterMs = 0): number {
 }
 
 /**
+ * Whether a claim got an answer that says LBB is unavailable or busy: an
+ * `LbbError` of status 429, 502, 503 or 504 that the server did not mark
+ * `retryable: false`. A gateway's 504 page counts too. A claim that got no
+ * answer does not: the continuous loop never replays it.
+ */
+function claimAnswerUnavailable(error: unknown): boolean {
+  return (
+    error instanceof LbbError &&
+    error.retryable !== false &&
+    UNAVAILABLE_STATUSES.has(error.status)
+  );
+}
+
+/** Waits `milliseconds`, or less when `signal` aborts. */
+function abortableDelay(
+  milliseconds: number,
+  signal: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", done);
+      resolve();
+    }, milliseconds);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/**
  * A commit the server refused because it writes a property its workflow does
  * not own (`403 write_outside_owns`). The same commit is refused again, so
  * the turn fails for good instead of using every attempt.
@@ -1125,6 +1158,7 @@ export class WorkflowWorker {
     return at;
   }
   async run(options: { signal: AbortSignal }): Promise<void> {
+    let unavailable = 0;
     while (!options.signal.aborted) {
       try {
         await this.runOnce({
@@ -1132,9 +1166,18 @@ export class WorkflowWorker {
           waitMs: 60_000,
           fallbackOnLegacyServer: true,
         });
+        unavailable = 0;
       } catch (error) {
         if (options.signal.aborted) return;
-        throw error;
+        // LBB answered that it is unavailable or busy (429, 502, 503 or 504,
+        // also a gateway's page): wait and claim again, as a restarted worker
+        // would. A lost answer and every other refusal still end the loop.
+        if (!claimAnswerUnavailable(error)) throw error;
+        await abortableDelay(
+          lbbWaitMs(unavailable, lbbUnavailable(error) ?? 0),
+          options.signal,
+        );
+        unavailable += 1;
       }
     }
   }
