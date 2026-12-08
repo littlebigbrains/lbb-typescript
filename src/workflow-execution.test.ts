@@ -8,6 +8,7 @@ import {
   type WorkflowReadOptions,
   type WorkflowReadRequest,
 } from "./workflow-execution.js";
+import { SandboxFiles } from "./sandboxes.js";
 
 type Task = Schemas["WorkflowTurnTask"];
 type Credential = Schemas["WorkflowExecutionCredential"] & {
@@ -784,6 +785,80 @@ test("the hosted client runs a sandbox under the turn's sandbox grants, with the
   // Templates and the budget are not a turn's: the client sends nothing.
   assert.throws(
     () => scoped.request("GET", "/v1/sandboxes/templates"),
+    WorkflowExecutionError,
+  );
+});
+
+test("the hosted client copies a graph file into a sandbox and keeps a workspace file under sandbox_write", async () => {
+  const { client, seen } = setup((call) => {
+    if (call.url.pathname.endsWith("/execution-credential")) {
+      const operation = call.body.operation ?? "sparql_read";
+      return {
+        ...credential(),
+        token: `lbb_wke_${operation}.signature`,
+        operations: [operation],
+      };
+    }
+    if (call.url.pathname === "/v1/sandboxes/files/content")
+      return {
+        object: "sandbox_file",
+        path: "/workspace/in.txt",
+        type: "file",
+        bytes: 4,
+        modified: 1,
+      };
+    if (call.url.pathname === "/v1/files")
+      return { file: { sha256: "ab" }, created: true };
+    return {};
+  });
+  const scoped = new WorkflowTurnReader(client, task()).agentClient();
+  const files = new SandboxFiles(scoped, "sbx_1");
+
+  // The import names the graph of the credential and a File by its SHA-256.
+  await files.importFile("in.txt", "project", "cd", {
+    idempotencyKey: "stable/import",
+  });
+  const imported = seen.find(
+    (call) => call.url.pathname === "/v1/sandboxes/files/content",
+  )!;
+  assert.equal(
+    imported.headers.authorization,
+    "Bearer lbb_wke_sandbox_write.signature",
+  );
+  assert.equal(imported.url.searchParams.get("graph"), "project");
+  assert.equal(imported.url.searchParams.get("source_graph"), "project");
+  assert.equal(imported.url.searchParams.get("source_sha256"), "cd");
+  assert.equal(imported.url.searchParams.get("sandbox"), "sbx_1");
+  assert.equal(imported.headers["idempotency-key"], "stable/import");
+
+  // The keep goes to `POST /v1/files` under the same grant, in the same graph.
+  const kept = await files.keep("out.md", "project", {
+    idempotencyKey: "stable/keep",
+  });
+  assert.equal(kept.created, true);
+  const keep = seen.find((call) => call.url.pathname === "/v1/files")!;
+  assert.equal(
+    keep.headers.authorization,
+    "Bearer lbb_wke_sandbox_write.signature",
+  );
+  assert.equal(keep.url.searchParams.get("graph"), "project");
+  assert.equal(keep.url.searchParams.get("source_sandbox"), "sbx_1");
+  assert.equal(keep.url.searchParams.get("source_path"), "out.md");
+  assert.equal(keep.headers["idempotency-key"], "stable/keep");
+
+  // Both calls asked for the one operation; no other grant was issued.
+  const asked = seen
+    .filter((call) => call.url.pathname.endsWith("/execution-credential"))
+    .map((call) => call.body.operation);
+  assert.deepEqual(asked, ["sandbox_write"]);
+
+  // Another graph has no grant, and an upload that keeps nothing is no keep.
+  await assert.rejects(
+    async () => files.keep("out.md", "other"),
+    WorkflowExecutionError,
+  );
+  assert.throws(
+    () => scoped.request("POST", "/v1/files", { query: { name: "x.md" } }),
     WorkflowExecutionError,
   );
 });

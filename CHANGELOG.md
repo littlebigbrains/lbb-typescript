@@ -4,18 +4,28 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- `WorkflowWorker.run()` no longer stops when a claim gets an answer that LBB is
+  unavailable or busy: status 429, 502, 503 or 504, also a gateway's HTML page. It waits
+  (5 s, doubling to 5 minutes, or the server's `Retry-After`) and claims again. A claim
+  that got no answer, and every other refusal, still end `run()`. `runOnce()` is
+  unchanged. No code needs a change.
+
+- The hosted client of a turn (`WorkflowTurnReader.agentClient()`) sends
+  `sandbox.files.importFile(path, graph, sha256)` and `sandbox.files.keep(path, graph)`
+  under the turn's `sandbox_write` grant. `graph` is the graph of the turn: another graph
+  is refused by the client, and by the server (`404 file_not_found` for an import). Give
+  both calls an `idempotencyKey` that is an effect id of the step: a keep needs it, and
+  its step is the step in the File's `origin` (`{sandbox, workflow, run, step}`). A retry
+  with the same key returns the same File. A test turn can import and cannot keep. A keep
+  needs a server of this change, a hosted agent or Script turn and the file reclaim job in `apply`
+  mode. Any other `POST /v1/files` through this client is still refused.
+
 ## 0.39.0 (2026-12-07)
 
 - The agent step reads a page of any file that holds a parsed result, such as an
   image an OCR worker read: `files.read` with `page=N` reads its stored pages, as
   `ground` does. Before, an image answered `unsupported_media_type`. Text and
   tables keep their `line=` and `row=` places.
-
-- `WorkflowWorker.run()` no longer stops when a claim gets an answer that LBB is
-  unavailable or busy: status 429, 502, 503 or 504, also a gateway's HTML page. It waits
-  (5 s, doubling to 5 minutes, or the server's `Retry-After`) and claims again. A claim
-  that got no answer, and every other refusal, still end `run()`. `runOnce()` is
-  unchanged. No code needs a change.
 
 - The legacy BM25 engine is removed. `suggestDataset` and its route
   `GET /v1/models/suggest-dataset` are gone. The types `FullText*`,
