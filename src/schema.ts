@@ -1856,7 +1856,7 @@ export interface paths {
         };
         /** Own-cloud only, with a `model_keys` application token: which providers have an environment key (its last 4 characters, who set it and when) and the last 50 changes; no route answers a key */
         get: operations["get_v1_model_keys"];
-        /** Own-cloud only, with a `model_keys` application token: set the environment's key of one provider in the deployment's AWS Secrets Manager secret; it replaces LBB's key for that environment and provider */
+        /** Own-cloud only, with a `model_keys` application token: set the environment's key of one provider in the deployment's AWS Secrets Manager secret; it replaces LBB's key for that environment and provider. A `google` key is a service-account file with a project and a region */
         put: operations["put_v1_model_keys"];
         post?: never;
         /** Own-cloud only, with a `model_keys` application token: remove the environment's key of one provider */
@@ -14399,14 +14399,25 @@ export interface components {
          * @description A provider an environment can bring its own key for.
          * @enum {string}
          */
-        ModelKeyProvider: "anthropic" | "typesafe" | "openrouter";
+        ModelKeyProvider: "anthropic" | "typesafe" | "openrouter" | "openai" | "google";
         /**
          * @description The body of `PUT /v1/model-keys/{provider}`. It is not `Serialize`, and its
          *     `Debug` hides the key.
          */
         ModelKeyPutRequest: {
-            /** @description The provider's API key: 8 to 512 visible ASCII characters. */
+            /**
+             * @description The provider's API key: 8 to 512 visible ASCII characters. For
+             *     `google`, the text of a service-account JSON file whose `token_uri`
+             *     is Google's token endpoint.
+             */
             key: string;
+            /** @description The Google Cloud project that runs the calls. `google` only. */
+            project?: string | null;
+            /**
+             * @description The Vertex AI location: `global`, `eu`, `us` or a region such as
+             *     `europe-west1`. `google` only.
+             */
+            region?: string | null;
         };
         ModelKeysResponse: {
             /** @description The last 50 changes, oldest first. */
@@ -46493,7 +46504,7 @@ export interface operations {
                  * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
                  */
                 stack?: string;
-                /** @description anthropic, typesafe or openrouter */
+                /** @description anthropic, typesafe, openrouter, openai or google */
                 provider?: string;
             };
             header?: {
@@ -46640,7 +46651,7 @@ export interface operations {
                  * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
                  */
                 stack?: string;
-                /** @description anthropic, typesafe or openrouter */
+                /** @description anthropic, typesafe, openrouter, openai or google */
                 provider?: string;
             };
             header?: {
