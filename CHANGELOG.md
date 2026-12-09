@@ -4,6 +4,11 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- Any `boxes` dataset can run a model on a GPU and train one. A dataset no longer needs
+  `public: true`, and `estimate()` and `addRun()` no longer answer `403 run_data_not_allowed`
+  for a dataset that was not created `public`. The `public` field stays on a dataset as a
+  note and changes no rule. No code needs a change.
+
 - `WorkflowWorker.run()` no longer stops when a claim gets an answer that LBB is
   unavailable or busy: status 429, 502, 503 or 504, also a gateway's HTML page. It waits
   (5 s, doubling to 5 minutes, or the server's `Retry-After`) and claims again. A claim

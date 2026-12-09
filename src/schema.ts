@@ -719,7 +719,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add an arm to a box experiment: a model's predictions (`predictions` and `format`), checked as a create checks them, or a run of a model on a rented GPU (`run: {model, gpu, region, max_eur?, max_minutes?}`; the run uploads its own predictions and the arm is scored when it is `done`). A run holds `max_eur` (default 10) from the prepaid balance, bills the time the GPU is held at the quote (start-up included), and stops at `max_minutes` (default 120, at most 720) or when its cost reaches `max_eur`; one run at a time per environment. Refusals of a run: 402 `balance_insufficient`, 403 `run_plan_unavailable`, 403 `run_data_not_allowed`, 409 `run_in_progress`, 409 `run_gpu_unavailable`, 409 `run_not_enabled`. An experiment holds at most 20 arms. An arm added again with the same name and content answers the experiment as it stands; the same name with other content is 400. Takes `Idempotency-Key` */
+        /** Add an arm to a box experiment: a model's predictions (`predictions` and `format`), checked as a create checks them, or a run of a model on a rented GPU (`run: {model, gpu, region, max_eur?, max_minutes?}`; the run uploads its own predictions and the arm is scored when it is `done`). A run holds `max_eur` (default 10) from the prepaid balance, bills the time the GPU is held at the quote (start-up included), and stops at `max_minutes` (default 120, at most 720) or when its cost reaches `max_eur`; one run at a time per environment. Refusals of a run: 402 `balance_insufficient`, 403 `run_plan_unavailable`, 409 `run_in_progress`, 409 `run_gpu_unavailable`, 409 `run_not_enabled`. An experiment holds at most 20 arms. An arm added again with the same name and content answers the experiment as it stands; the same name with other content is 400. Takes `Idempotency-Key` */
         post: operations["post_v1_evals_experiments_boxes_arms"];
         delete?: never;
         options?: never;
@@ -770,7 +770,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What a run of a model on a dataset would take and cost: the seconds the GPU is held (start-up is billed), a quote that locks the price for 5 minutes (a run created in that time with the same GPU and region is billed at it), and `max_eur`, the most a run with the default limits charges. It writes no run and reserves nothing. Refusals: 403 `run_data_not_allowed` (the dataset was not created `public`), 403 `run_plan_unavailable`, 409 `run_gpu_unavailable` (no stock in the region, or no such GPU or region), 400 for a model the GPU is too small for */
+        /** What a run of a model on a dataset would take and cost: the seconds the GPU is held (start-up is billed), a quote that locks the price for 5 minutes (a run created in that time with the same GPU and region is billed at it), and `max_eur`, the most a run with the default limits charges. It writes no run and reserves nothing. Refusals: 403 `run_plan_unavailable`, 409 `run_gpu_unavailable` (no stock in the region, or no such GPU or region), 400 for a model the GPU is too small for */
         post: operations["post_v1_evals_experiments_boxes_estimate"];
         delete?: never;
         options?: never;
@@ -961,7 +961,7 @@ export interface paths {
         /** The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs */
         get: operations["get_v1_evals_models"];
         put?: never;
-        /** Train a model: a recipe of `GET /v1/evals/models` on public `boxes` datasets, on a rented GPU. The datasets are read into one manifest file of the graph, the run holds its most from the prepaid balance for all its pods, and the pod is asked for in this request. The name is one model in a graph: the same request again answers the model as it stands and holds nothing twice. Refusals: 402 `balance_insufficient`, 403 `run_plan_unavailable`, 403 `run_data_not_allowed`, 409 `run_in_progress` (one GPU run at a time per environment, across detect and training), 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 `train_items_limit`, 409 `run_not_enabled` when training is off */
+        /** Train a model: a recipe of `GET /v1/evals/models` on `boxes` datasets, on a rented GPU. The datasets are read into one manifest file of the graph, the run holds its most from the prepaid balance for all its pods, and the pod is asked for in this request. The name is one model in a graph: the same request again answers the model as it stands and holds nothing twice. Refusals: 402 `balance_insufficient`, 403 `run_plan_unavailable`, 409 `run_in_progress` (one GPU run at a time per environment, across detect and training), 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 `train_items_limit`, 409 `run_not_enabled` when training is off */
         post: operations["post_v1_evals_models"];
         delete?: never;
         options?: never;
@@ -1012,7 +1012,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What a training run would take and cost: the seconds the GPU is held (start-up, staging of the images, the steps and the upload; start-up seconds are billed), a quote that locks the price for 5 minutes, and `max_eur`, the most a run with the default limits charges. The step count comes from the recipe's params `steps`, or `epochs` x `samples_per_epoch` / (`batch` x `accum`). It writes no run and reserves nothing. Refusals: 403 `run_data_not_allowed`, 403 `run_plan_unavailable`, 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 for a recipe the GPU is too small for */
+        /** What a training run would take and cost: the seconds the GPU is held (start-up, staging of the images, the steps and the upload; start-up seconds are billed), a quote that locks the price for 5 minutes, and `max_eur`, the most a run with the default limits charges. The step count comes from the recipe's params `steps`, or `epochs` x `samples_per_epoch` / (`batch` x `accum`). It writes no run and reserves nothing. Refusals: 403 `run_plan_unavailable`, 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 for a recipe the GPU is too small for */
         post: operations["post_v1_evals_models_estimate"];
         delete?: never;
         options?: never;
@@ -8433,7 +8433,7 @@ export interface components {
          *     take and cost. It writes no run and reserves nothing.
          */
         EvalBoxRunEstimateRequest: {
-            /** @description A dataset of kind `boxes` that was created `public`. */
+            /** @description A dataset of kind `boxes`. */
             dataset: string;
             /** @description A GPU of `GET /v1/compute/gpus`. */
             gpu: string;
@@ -8741,10 +8741,10 @@ export interface components {
             /** @description `eval_dataset`. */
             object: string;
             /**
-             * @description `boxes`: the images are public or test data, so an arm of a box
-             *     experiment may run a model on them on a rented GPU. Set when the
-             *     dataset is created (`public: true`) and never changes. Absent reads as
-             *     `false`.
+             * @description `boxes`: the images are public or test data. A note only: it changes
+             *     no rule, and any `boxes` dataset may run a model on a rented GPU. Set
+             *     when the dataset is created (`public: true`) and never changes. Absent
+             *     reads as `false`.
              */
             public?: boolean;
             storage?: null | components["schemas"]["EvalDatasetStorage"];
@@ -8763,10 +8763,9 @@ export interface components {
             kind: components["schemas"]["EvalDatasetKind"];
             name: string;
             /**
-             * @description `boxes` only: the images are public or test data, so a box experiment
-             *     may run a model on them on a rented GPU (`run` arms). A dataset that
-             *     is not public never runs a model on a GPU. It cannot be changed
-             *     later. Default `false`.
+             * @description `boxes` only: the images are public or test data. A note only: it
+             *     changes no rule, and any `boxes` dataset may run a model on a rented
+             *     GPU (`run` arms). It cannot be changed later. Default `false`.
              */
             public?: boolean;
             source?: null | components["schemas"]["EvalDatasetSource"];
@@ -9553,7 +9552,7 @@ export interface components {
         };
         /** @description A dataset of a training run, and what it is for. */
         EvalModelDatasetRequest: {
-            /** @description A dataset of kind `boxes` that was created `public`. */
+            /** @description A dataset of kind `boxes`. */
             id: string;
             /**
              * @description `train` (the run trains on its items) or `val` (the recipe validates on
@@ -9601,8 +9600,8 @@ export interface components {
         /** @description A dataset to evaluate the model on in the same pod, and where the result goes. */
         EvalModelEvaluateRequest: {
             /**
-             * @description A dataset of kind `boxes`, created `public`, that shares no image with the
-             *     training datasets (400 `train_eval_overlap`).
+             * @description A dataset of kind `boxes` that shares no image with the training
+             *     datasets (400 `train_eval_overlap`).
              */
             dataset: string;
             /**
