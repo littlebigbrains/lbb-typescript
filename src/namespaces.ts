@@ -668,6 +668,93 @@ export class EvalsNamespace {
     });
   }
 
+  /**
+   * What a training run would take and cost (`POST /v1/evals/models/estimate`):
+   * the seconds the GPU is held, a quote that holds its price for 5 minutes and
+   * `max_eur`, the most a run with the default limits charges. It writes
+   * nothing and reserves nothing.
+   */
+  estimateModel(
+    body: Schemas["EvalModelEstimateRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModelEstimate"]> {
+    return this.client.request("POST", "/v1/evals/models/estimate", {
+      ...opts,
+      body,
+    });
+  }
+
+  /**
+   * Train a model (`POST /v1/evals/models`): a recipe of `runModels` on public
+   * `boxes` datasets, on a rented GPU. The run holds its most from the prepaid
+   * balance for all its pods. A model is its training run: read it with
+   * `getModel`, follow it with `modelLogs`. The same request again answers the
+   * model as it stands.
+   */
+  trainModel(
+    body: Schemas["EvalModelCreateRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ?? this.client.idempotencyKey("evals.train-model"),
+      body,
+    });
+  }
+
+  /**
+   * The log of a training run, oldest first (`GET /v1/evals/models/logs`).
+   * Pass `next_cursor` as `cursor` to read what came after; the last page has
+   * one too, so a follower asks again.
+   */
+  modelLogs(
+    id: string,
+    options: CallOptions & { cursor?: string } = {},
+  ): Promise<Schemas["EvalModelLogs"]> {
+    const { cursor, ...opts } = options;
+    return this.client.request("GET", "/v1/evals/models/logs", {
+      ...opts,
+      query: { id, cursor },
+    });
+  }
+
+  /**
+   * Stop a training run (`POST /v1/evals/models/cancel`): the pods are
+   * terminated, the money the pods used is charged and the rest of the hold is
+   * released. A repeat changes nothing.
+   */
+  cancelModel(
+    id: string,
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models/cancel", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ?? this.client.idempotencyKey("evals.cancel-model"),
+      query: { id },
+    });
+  }
+
+  /**
+   * A new model that starts from the last resume checkpoint of a model whose
+   * run ended without weights (`POST /v1/evals/models/continue`).
+   */
+  continueModel(
+    id: string,
+    body: Schemas["EvalModelContinueRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models/continue", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ??
+        this.client.idempotencyKey("evals.continue-model"),
+      query: { id },
+      body,
+    });
+  }
+
   /** Settings, golden counts, unlabeled traces, the latest run, and the score by commit. */
   summary(opts: CallOptions = {}): Promise<Schemas["EvalSummaryResponse"]> {
     return this.client.request("GET", "/v1/evals", opts);

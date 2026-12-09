@@ -492,3 +492,91 @@ test("a trained model is read by its id, with the state of its run", async () =>
   );
   assert.equal(seen[0]?.query.get("id"), "mdl_0123456789abcdef01234567");
 });
+
+test("training runs map each operation to its route", async () => {
+  const model = {
+    id: "mdl_0123456789abcdef01234567",
+    object: "eval_model",
+    name: "d4c-s1",
+    source: "trained",
+    task: "detect",
+    status: "starting",
+    run: {
+      gpu: "fake-gpu-24",
+      region: "EU-RO-1",
+      quote: { eur_per_hour: 0.7134, locked_until: "2026-12-09T10:05:00Z" },
+      max_eur: 10,
+      max_minutes: 120,
+      reserved_eur: 1.43,
+      attempts: 1,
+    },
+    recipe: "train-a",
+    base: { kind: "recipe" },
+    datasets: [{ id: "ds_1", role: "train", items: 4 }],
+    params: {},
+    figures: {},
+    outputs: {},
+    created: "2026-12-09T09:00:00Z",
+  };
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        seconds: 192,
+        quote: { eur_per_hour: 0.7134, locked_until: "2026-12-09T10:05:00Z" },
+        max_eur: 1.43,
+      },
+    },
+    { body: model },
+    {
+      body: {
+        object: "list",
+        data: [],
+        has_more: false,
+        next_cursor: "c0.0",
+        status: "starting",
+      },
+    },
+    { body: { ...model, status: "cancelled" } },
+    { body: { ...model, status: "starting" } },
+  ]);
+  const datasets = [{ id: "ds_1", role: "train" }];
+  const estimate = await lbb.evals.estimateModel({
+    recipe: "train-a",
+    datasets,
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+  });
+  const trained = await lbb.evals.trainModel({
+    name: "d4c-s1",
+    recipe: "train-a",
+    datasets,
+    params: {},
+    run: { gpu: "fake-gpu-24", region: "EU-RO-1" },
+  });
+  const logs = await lbb.evals.modelLogs(model.id, { cursor: "c0.0" });
+  const cancelled = await lbb.evals.cancelModel(model.id);
+  const continued = await lbb.evals.continueModel(model.id, { name: "d4c-s2" });
+  assert.equal(estimate.max_eur, 1.43);
+  assert.equal(trained.status, "starting");
+  assert.equal(logs.next_cursor, "c0.0");
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(continued.name, "d4c-s1");
+  assert.deepEqual(
+    seen.map((s) => `${s.method} ${s.path}`),
+    [
+      "POST /v1/evals/models/estimate",
+      "POST /v1/evals/models",
+      "GET /v1/evals/models/logs",
+      "POST /v1/evals/models/cancel",
+      "POST /v1/evals/models/continue",
+    ],
+  );
+  assert.match(
+    seen[1]?.headers["idempotency-key"] ?? "",
+    /^evals\.train-model:/,
+  );
+  assert.equal(seen[2]?.query.get("id"), model.id);
+  assert.equal(seen[2]?.query.get("cursor"), "c0.0");
+  assert.equal(seen[3]?.query.get("id"), model.id);
+  assert.deepEqual(seen[4]?.body, { name: "d4c-s2" });
+});
