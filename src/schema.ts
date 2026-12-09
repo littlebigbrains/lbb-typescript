@@ -961,7 +961,59 @@ export interface paths {
         /** The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs */
         get: operations["get_v1_evals_models"];
         put?: never;
-        post?: never;
+        /** Train a model: a recipe of `GET /v1/evals/models` on public `boxes` datasets, on a rented GPU. The datasets are read into one manifest file of the graph, the run holds its most from the prepaid balance for all its pods, and the pod is asked for in this request. The name is one model in a graph: the same request again answers the model as it stands and holds nothing twice. Refusals: 402 `balance_insufficient`, 403 `run_plan_unavailable`, 403 `run_data_not_allowed`, 409 `run_in_progress` (one GPU run at a time per environment, across detect and training), 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 `train_items_limit`, 409 `run_not_enabled` when training is off */
+        post: operations["post_v1_evals_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a training run, settle what its pods used and release the rest of the hold. A repeat changes nothing. Answers the model */
+        post: operations["post_v1_evals_models_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new model that starts from the last resume checkpoint of a model whose run ended without weights (`failed` or `cancelled`). It trains on the same manifest with the same recipe, base and params, and holds money of its own. Another run limit, GPU or region may be given. 400 when the model has weights, has not ended or has no checkpoint */
+        post: operations["post_v1_evals_models_continue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a training run would take and cost: the seconds the GPU is held (start-up, staging of the images, the steps and the upload; start-up seconds are billed), a quote that locks the price for 5 minutes, and `max_eur`, the most a run with the default limits charges. The step count comes from the recipe's params `steps`, or `epochs` x `samples_per_epoch` / (`batch` x `accum`). It writes no run and reserves nothing. Refusals: 403 `run_data_not_allowed`, 403 `run_plan_unavailable`, 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 for a recipe the GPU is too small for */
+        post: operations["post_v1_evals_models_estimate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -977,6 +1029,23 @@ export interface paths {
         };
         /** A model this graph trained, with the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off */
         get: operations["get_v1_evals_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The log of a training run, oldest first, 200 lines a page (`source` is `model` or `lbb`). `next_cursor` is set on the last page too: ask again with it to follow a run */
+        get: operations["get_v1_evals_models_logs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1036,6 +1105,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/runs/artifact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** For the container of a training run: upload one artifact, the body is the bytes. `kind` is `resume` (a checkpoint, stored under its SHA-256, at most the recipe's `resume_max_bytes`; it is named in the run only when the container posts a `checkpoint` event with that SHA-256), `metrics` (JSON lines, at most 64 MiB), `config` (JSON `{v: 1, architecture, classes, recipe, ...}`, at most 1 MiB) or `weights` (safetensors, at most 1 GiB; the last upload, it needs the config and ends the run). `metrics`, `config` and `weights` are Files of the graph and are taken once. A file that does not read ends the run `bad_output` and answers 400. 409 `run_not_accepting`, 401 `run_token_invalid`. `GET` with `kind=resume`, `sha256` and `sig` reads a checkpoint the input names */
+        post: operations["post_v1_evals_runs_artifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/runs/events": {
         parameters: {
             query?: never;
@@ -1079,6 +1165,23 @@ export interface paths {
         };
         /** For the container of a run (the run token, `LBB_RUN_TOKEN`, is the bearer; no other credential reads it): the input of contract 1, as `/run/input.json`: the labels with their ids, the images with the URLs to read them from, the arm's params, where to upload the predictions and post events, and the deadline. 401 `run_token_invalid` */
         get: operations["get_v1_evals_runs_input"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/runs/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For the container of a training run (a run token of kind `train`): a page of the run's manifest, at most 500 rows, each with the signed URL of its image (`GET /v1/evals/runs/image`). `cursor` is the `next_cursor` of the page before. `GET /v1/evals/runs/input` with such a token answers the input of contract 2 (`EvalTrainInput`) and `POST /v1/evals/runs/events` takes its events (`EvalTrainEventsRequest`). 401 `run_token_invalid` */
+        get: operations["get_v1_evals_runs_items"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9380,6 +9483,43 @@ export interface components {
             /** @description The SHA-256 of the base weights. */
             sha256?: string | null;
         };
+        /**
+         * @description `POST /v1/evals/models/continue?id=`: a new model that starts from the last
+         *     resume checkpoint of a model whose run ended without weights (`failed` or
+         *     `cancelled`). It trains on the same manifest, with the same recipe, base and
+         *     params.
+         */
+        EvalModelContinueRequest: {
+            /** @description The new model's name, as for a create. */
+            name: string;
+            run?: null | components["schemas"]["EvalModelRunRequest"];
+        };
+        /** @description `POST /v1/evals/models`: train a model. */
+        EvalModelCreateRequest: {
+            /**
+             * @description `null`: the recipe's base weights. A trained model as the base is not
+             *     supported yet (400); `continue` goes on from the last checkpoint of a
+             *     stopped run.
+             */
+            base?: string | null;
+            /** @description The datasets the run reads: at least one with role `train`. */
+            datasets: components["schemas"]["EvalModelDatasetRequest"][];
+            /**
+             * @description The model's name: letters, digits and `. _ : @ -`. A name is one model in
+             *     a graph, so the same request again answers the model as it stands.
+             */
+            name: string;
+            /**
+             * @description The recipe's params, as strings. An unknown key is 400
+             *     `train_recipe_param`.
+             */
+            params?: {
+                [key: string]: string;
+            };
+            /** @description A recipe of `GET /v1/evals/models` (task `train`). */
+            recipe: string;
+            run: components["schemas"]["EvalModelRunRequest"];
+        };
         /** @description What a model used of one dataset. */
         EvalModelDataset: {
             id: string;
@@ -9397,6 +9537,53 @@ export interface components {
              * @description The dataset's share of the training mix.
              */
             weight?: number | null;
+        };
+        /** @description A dataset of a training run, and what it is for. */
+        EvalModelDatasetRequest: {
+            /** @description A dataset of kind `boxes` that was created `public`. */
+            id: string;
+            /**
+             * @description `train` (the run trains on its items) or `val` (the recipe validates on
+             *     them).
+             */
+            role: string;
+            /**
+             * Format: double
+             * @description The dataset's share of the training mix, more than 0. Only a `train`
+             *     dataset has one; the shares are relative to each other. Default 1.
+             */
+            weight?: number | null;
+        };
+        /** @description The estimate of a training run. */
+        EvalModelEstimate: {
+            /**
+             * Format: double
+             * @description The most a run with the default limits charges: what it reserves from the
+             *     prepaid balance.
+             */
+            max_eur: number;
+            quote: components["schemas"]["EvalRunQuote"];
+            /**
+             * Format: int32
+             * @description About how long the GPU is held, in seconds: the start-up, the staging of
+             *     the images, the steps and the upload. Start-up seconds are billed.
+             */
+            seconds: number;
+        };
+        /**
+         * @description `POST /v1/evals/models/estimate`: what a training run would take and cost. It
+         *     writes no run and reserves nothing.
+         */
+        EvalModelEstimateRequest: {
+            datasets: components["schemas"]["EvalModelDatasetRequest"][];
+            /** @description A GPU of `GET /v1/compute/gpus`. */
+            gpu: string;
+            params?: {
+                [key: string]: string;
+            };
+            recipe: string;
+            /** @description A region of that GPU. */
+            region: string;
         };
         /**
          * @description The figures of a model's training. A figure the run has not reached is
@@ -9416,6 +9603,19 @@ export interface components {
             stopped_early?: null | components["schemas"]["EvalModelStopped"];
             /** Format: int64 */
             train_seconds?: number | null;
+        };
+        /** @description `GET /v1/evals/models/logs`: the log of a training run, oldest first. */
+        EvalModelLogs: {
+            data: components["schemas"]["EvalBoxArmLogLine"][];
+            has_more: boolean;
+            /**
+             * @description Pass as `cursor` to read the lines after these. It is also set on the
+             *     last page: a client that follows a run asks again with it.
+             */
+            next_cursor?: string | null;
+            /** @description `list`. */
+            object: string;
+            status: components["schemas"]["EvalModelStatus"];
         };
         /** @description The files a run made, by SHA-256. They are Files of the graph. */
         EvalModelOutputs: {
@@ -9477,6 +9677,26 @@ export interface components {
             reserved_eur: number;
             /** @description When the first pod was asked for, RFC 3339. */
             started?: string | null;
+        };
+        /** @description The GPU, region and limits of a training run. */
+        EvalModelRunRequest: {
+            /** @description A GPU of `GET /v1/compute/gpus`. */
+            gpu: string;
+            /**
+             * Format: double
+             * @description The most the run can charge for all its pods, in EUR with VAT, more
+             *     than 0 and at most 1,000, two decimals. The same amount is reserved from
+             *     the prepaid balance. Default 10.
+             */
+            max_eur?: number | null;
+            /**
+             * Format: int32
+             * @description The most pod time the run bills in all, 1 to 720 minutes (12 hours).
+             *     Default 120.
+             */
+            max_minutes?: number | null;
+            /** @description A region of that GPU. */
+            region: string;
         };
         /**
          * @description Where a training run is.
@@ -9963,6 +10183,206 @@ export interface components {
         EvalTraceListResponse: {
             traces: components["schemas"]["EvalTrace"][];
             truncated: boolean;
+        };
+        /** @description The answer to an upload of `POST /v1/evals/runs/artifact`. */
+        EvalTrainArtifactReceipt: {
+            /** Format: int64 */
+            bytes: number;
+            /** @description `resume`, `weights`, `config`, `metrics` or `predictions`. */
+            kind: string;
+            sha256: string;
+            status: components["schemas"]["EvalModelStatus"];
+        };
+        /** @description One event of a training container. */
+        EvalTrainEvent: {
+            level?: string | null;
+            text: string;
+            /** @enum {string} */
+            type: "log";
+        } | {
+            /** @enum {string} */
+            type: "heartbeat";
+        } | {
+            /** Format: int32 */
+            done?: number | null;
+            /** Format: int64 */
+            step?: number | null;
+            /** Format: int32 */
+            total?: number | null;
+            /** Format: int64 */
+            total_steps?: number | null;
+            /** @enum {string} */
+            type: "progress";
+        } | {
+            state: components["schemas"]["EvalModelStatus"];
+            /** @enum {string} */
+            type: "state";
+        } | {
+            name: string;
+            /** Format: int64 */
+            step: number;
+            /** @enum {string} */
+            type: "metric";
+            /** Format: double */
+            value: number;
+        } | {
+            /** Format: int64 */
+            bytes: number;
+            sha256: string;
+            /** Format: int64 */
+            step: number;
+            /** @enum {string} */
+            type: "checkpoint";
+        } | {
+            message?: string | null;
+            reason: components["schemas"]["EvalBoxArmReason"];
+            /** @enum {string} */
+            type: "error";
+        };
+        /** @description The answer to events: where the run is. */
+        EvalTrainEventsReceipt: {
+            status: components["schemas"]["EvalModelStatus"];
+            /**
+             * @description The run must stop (it was cancelled, or its limits were reached): the
+             *     container exits.
+             */
+            stop: boolean;
+        };
+        /** @description `POST /v1/evals/runs/events` with a token of kind `train`: up to 200 events. */
+        EvalTrainEventsRequest: {
+            events: components["schemas"]["EvalTrainEvent"][];
+        };
+        /**
+         * @description `GET /v1/evals/runs/input` for a run with a token of kind `train`: what a
+         *     training container reads as `/run/input.json`.
+         */
+        EvalTrainInput: {
+            /**
+             * Format: int32
+             * @description The pod's number: 1 for the first, 2 and 3 for a resume.
+             */
+            attempt: number;
+            base: components["schemas"]["EvalTrainInputBase"];
+            /** Format: int32 */
+            checkpoint_every_seconds: number;
+            /** @description The training classes in order; a dataset label maps to a class by name. */
+            classes: components["schemas"]["EvalRunInputLabel"][];
+            /**
+             * Format: int32
+             * @description 2.
+             */
+            contract: number;
+            datasets: components["schemas"]["EvalTrainInputDataset"][];
+            /** @description RFC 3339: the run is stopped at this time. */
+            deadline: string;
+            events: components["schemas"]["EvalRunInputEvents"];
+            manifest: components["schemas"]["EvalTrainInputManifest"];
+            /** @description The params after the recipe's defaults. */
+            params?: {
+                [key: string]: string;
+            };
+            recipe: string;
+            resume?: null | components["schemas"]["EvalTrainInputResume"];
+            run_id: string;
+            /**
+             * @description RFC 3339: the recipe stops training at this time, saves its weights and
+             *     uploads them.
+             */
+            save_by: string;
+            /** @description `train`. */
+            task: string;
+            upload: components["schemas"]["EvalTrainInputUpload"];
+        };
+        /**
+         * @description Where a training run starts: the recipe's base weights, which the image
+         *     holds, or the weights of a trained model, which the container reads from
+         *     `url` with the run token.
+         */
+        EvalTrainInputBase: {
+            /** @description `recipe` or `model`. */
+            kind: string;
+            sha256: string;
+            url?: string | null;
+        };
+        /** @description A dataset of the input, with the items the manifest holds of it. */
+        EvalTrainInputDataset: {
+            id: string;
+            /** Format: int32 */
+            items: number;
+            role: string;
+            /** Format: double */
+            weight?: number | null;
+        };
+        /** @description The most bytes an upload holds, by kind. */
+        EvalTrainInputLimits: {
+            /** Format: int64 */
+            resume: number;
+            /** Format: int64 */
+            weights: number;
+        };
+        /**
+         * @description The manifest of the run: one immutable file. The container reads its rows
+         *     from `pages`.
+         */
+        EvalTrainInputManifest: {
+            /** Format: int32 */
+            items: number;
+            /** @description The route that serves the rows in pages of 500. */
+            pages: string;
+            sha256: string;
+        };
+        /** @description The checkpoint a resumed pod starts from. */
+        EvalTrainInputResume: {
+            sha256: string;
+            /** Format: int64 */
+            step: number;
+            /** @description Read the checkpoint's bytes from here with the run token. */
+            url: string;
+        };
+        /** @description Where the container sends its artifacts. */
+        EvalTrainInputUpload: {
+            limits: components["schemas"]["EvalTrainInputLimits"];
+            url: string;
+        };
+        /** @description A row of the manifest with the URL of its image. */
+        EvalTrainItem: {
+            boxes: components["schemas"]["EvalBox"][];
+            dataset: string;
+            file: string;
+            /** Format: int32 */
+            height?: number | null;
+            ignore: components["schemas"]["EvalBox"][];
+            item: string;
+            labels: string[];
+            /** @description Read the image's bytes from here with the run token. */
+            url: string;
+            /** Format: int32 */
+            width?: number | null;
+        };
+        /** @description `GET /v1/evals/runs/items?cursor=`: a page of the manifest, at most 500 rows. */
+        EvalTrainItemsPage: {
+            items: components["schemas"]["EvalTrainItem"][];
+            /** @description Pass as `cursor` to read the next page. Absent on the last page. */
+            next_cursor?: string | null;
+            /** @description `list`. */
+            object: string;
+        };
+        /** @description One row of the manifest: an item of a dataset, as the run saw it. */
+        EvalTrainManifestRow: {
+            boxes: components["schemas"]["EvalBox"][];
+            dataset: string;
+            /** @description The SHA-256 of the image's file. */
+            file: string;
+            /** Format: int32 */
+            height?: number | null;
+            /** @description Ignore regions. */
+            ignore: components["schemas"]["EvalBox"][];
+            /** @description The item's name. */
+            item: string;
+            /** @description The labels the item is labelled for. */
+            labels: string[];
+            /** Format: int32 */
+            width?: number | null;
         };
         /** @enum {string} */
         EvalVerdict: "pass" | "fail" | "error" | "skipped";
@@ -37248,6 +37668,594 @@ export interface operations {
             };
         };
     };
+    post_v1_evals_models: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_cancel: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_continue: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model to continue, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalModelContinueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_estimate: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalModelEstimateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelEstimate"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_v1_evals_models_get: {
         parameters: {
             query?: {
@@ -37283,6 +38291,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_models_logs: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+                /** @description The `next_cursor` of the page before */
+                cursor?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelLogs"];
                 };
             };
             /** @description Bad request */
@@ -37830,6 +38983,155 @@ export interface operations {
             };
         };
     };
+    post_v1_evals_runs_artifact: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description `resume`, `metrics`, `config` or `weights` */
+                kind?: string;
+                /** @description (GET) the checkpoint's SHA-256, hex */
+                sha256?: string;
+                /** @description (GET) the signature the input's URL carries */
+                sig?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalTrainArtifactReceipt"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     post_v1_evals_runs_events: {
         parameters: {
             query?: {
@@ -38155,6 +39457,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalRunInput"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_runs_items: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The `next_cursor` of the page before */
+                cursor?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalTrainItemsPage"];
                 };
             };
             /** @description Bad request */
