@@ -580,3 +580,118 @@ test("training runs map each operation to its route", async () => {
   assert.equal(seen[3]?.query.get("id"), model.id);
   assert.deepEqual(seen[4]?.body, { name: "d4c-s2" });
 });
+
+// A server newer than this package can write a value into an arm's status, reason
+// or format that the closed unions of the types do not name. The package checks no
+// value at run time, so the page comes back as it was sent.
+const NEWER_ARM = {
+  name: "rf-2",
+  format: "yolo_txt",
+  added: "2026-11-29T10:00:00.000000Z",
+  status: "paused",
+  reason: "preempted",
+  run: {
+    model: "detector-a",
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+    quote: {
+      eur_per_hour: 0.7134,
+      locked_until: "2026-11-29T10:05:00.000000Z",
+    },
+    max_eur: 10,
+    max_minutes: 120,
+    reserved_eur: 1.43,
+  },
+};
+const FAILED_ARM = {
+  ...NEWER_ARM,
+  name: "rf-0",
+  format: "coco_results",
+  status: "failed",
+  reason: "oom",
+};
+
+test("a list and a get return an arm status, reason and format a newer server adds as they came", async () => {
+  const newer = {
+    ...EXPERIMENT,
+    arms: [...EXPERIMENT.arms, FAILED_ARM, NEWER_ARM],
+  };
+  const { client: lbb } = client([
+    { body: { object: "list", data: [EXPERIMENT, newer], has_more: false } },
+    { body: newer },
+  ]);
+  const boxes = lbb.evals.experiments.boxes;
+  const page = await boxes.list();
+  const read = await boxes.get(EXPERIMENT.id);
+  for (const arms of [page.data[1]?.arms, read.arms]) {
+    assert.equal(arms?.length, 3);
+    assert.equal(arms?.[1]?.status, "failed");
+    assert.equal(arms?.[1]?.reason, "oom");
+    const arm:
+      | { status?: string | null; reason?: string | null; format: string }
+      | undefined = arms?.[2];
+    assert.equal(arm?.status, "paused");
+    assert.equal(arm?.reason, "preempted");
+    assert.equal(arm?.format, "yolo_txt");
+  }
+  assert.equal(page.data[0]?.arms[0]?.status, undefined);
+});
+
+test("the log of an arm in a status a newer server adds, and a model with a reason it adds, come back as they came", async () => {
+  const { client: lbb } = client([
+    {
+      body: {
+        object: "list",
+        data: [
+          {
+            at: "2026-11-29T10:00:01.000000Z",
+            level: "info",
+            source: "lbb",
+            text: "the model is paused",
+          },
+        ],
+        has_more: false,
+        next_cursor: "c1.0",
+        status: "paused",
+      },
+    },
+    {
+      body: {
+        id: "mdl_0123456789abcdef01234567",
+        object: "eval_model",
+        name: "d4c-s1",
+        source: "trained",
+        task: "detect",
+        status: "failed",
+        reason: "preempted",
+        run: {
+          gpu: "fake-gpu-24",
+          region: "EU-RO-1",
+          quote: {
+            eur_per_hour: 0.7134,
+            locked_until: "2026-12-09T10:05:00.000000Z",
+          },
+          max_eur: 5,
+          max_minutes: 120,
+          reserved_eur: 1.43,
+          attempts: 1,
+        },
+        recipe: "train-a",
+        base: { kind: "recipe" },
+        datasets: [{ id: "ds_1", role: "train", items: 4 }],
+        params: {},
+        figures: {},
+        outputs: {},
+        created: "2026-12-09T09:00:00.000000Z",
+      },
+    },
+  ]);
+  const logs = await lbb.evals.experiments.boxes.logs(EXPERIMENT.id, "rf-2");
+  const status: string = logs.status;
+  assert.equal(status, "paused");
+  assert.equal(logs.next_cursor, "c1.0");
+  assert.equal(logs.data[0]?.text, "the model is paused");
+  const model = await lbb.evals.getModel("mdl_0123456789abcdef01234567");
+  const reason: string | null | undefined = model.reason;
+  assert.equal(reason, "preempted");
+});
