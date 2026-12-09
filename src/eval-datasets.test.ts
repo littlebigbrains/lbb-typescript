@@ -142,6 +142,31 @@ test("datasets create with an idempotency key, list, read, add items, export and
   );
 });
 
+test("a list holding a kind a newer server adds returns every dataset as it came", async () => {
+  const unknown = {
+    ...DATASET,
+    id: "ds_1791967648726a1b2c3d4e5f7",
+    kind: "examples",
+  };
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        object: "list",
+        data: [DATASET, { ...DATASET, kind: "boxes" }, unknown],
+        has_more: false,
+      },
+    },
+  ]);
+  const page = await lbb.evals.datasets.list();
+  assert.equal(seen[0]?.path, "/v1/evals/datasets");
+  assert.deepEqual(
+    page.data.map((dataset) => dataset.kind),
+    ["values", "boxes", "examples"],
+  );
+  assert.equal(page.data[2]?.id, unknown.id);
+  assert.equal(page.data[2]?.name, "sinks");
+});
+
 test("a delete that fails with a 5xx is retried under the same key", async () => {
   const { client: lbb, seen } = client([
     { status: 503, body: { error: { code: "unavailable", message: "busy" } } },
