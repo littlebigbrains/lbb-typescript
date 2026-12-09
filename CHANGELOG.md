@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+## 0.40.0 (2026-12-09)
+
 - Any `boxes` dataset can run a model on a GPU and train one. A dataset no longer needs
   `public: true`, and `estimate()` and `addRun()` no longer answer `403 run_data_not_allowed`
   for a dataset that was not created `public`. The `public` field stays on a dataset as a
