@@ -958,8 +958,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. 409 `run_not_enabled` when the server runs no GPU runs */
+        /** The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs */
         get: operations["get_v1_evals_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A model this graph trained, with the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off */
+        get: operations["get_v1_evals_models_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9322,6 +9339,155 @@ export interface components {
          * @enum {string}
          */
         EvalMode: "off" | "advisory";
+        /** @description A trained model: its training run, as the API shows it. */
+        EvalModel: {
+            base: components["schemas"]["EvalModelBase"];
+            /** @description RFC 3339. */
+            created: string;
+            created_by?: string | null;
+            datasets: components["schemas"]["EvalModelDataset"][];
+            figures: components["schemas"]["EvalModelFigures"];
+            /** @description `mdl_` and 24 hex characters. */
+            id: string;
+            name: string;
+            /** @description `eval_model`. */
+            object: string;
+            outputs: components["schemas"]["EvalModelOutputs"];
+            /** @description The params after defaults. */
+            params?: {
+                [key: string]: string;
+            };
+            reason?: null | components["schemas"]["EvalBoxArmReason"];
+            /** @description The recipe that trained it. */
+            recipe: string;
+            run: components["schemas"]["EvalModelRun"];
+            /** @description The detect model that runs the weights. */
+            runs_with?: string | null;
+            /** @description `trained`. */
+            source: string;
+            status: components["schemas"]["EvalModelStatus"];
+            /** @description `detect`: the task of the model that runs the weights. */
+            task: string;
+        };
+        /** @description Where a model started: the recipe's base weights, or a trained model. */
+        EvalModelBase: {
+            /** @description `recipe` (the recipe's base weights) or `model` (a trained model). */
+            kind: string;
+            /** @description The trained model it continues (`mdl_…`). */
+            model?: string | null;
+            /** @description The name of the recipe's base weights. */
+            name?: string | null;
+            /** @description The SHA-256 of the base weights. */
+            sha256?: string | null;
+        };
+        /** @description What a model used of one dataset. */
+        EvalModelDataset: {
+            id: string;
+            /**
+             * Format: int32
+             * @description The items of the dataset that the manifest holds.
+             */
+            items: number;
+            /** @description The dataset's name when the run was made. */
+            name?: string | null;
+            /** @description `train` or `val`. */
+            role: string;
+            /**
+             * Format: double
+             * @description The dataset's share of the training mix.
+             */
+            weight?: number | null;
+        };
+        /**
+         * @description The figures of a model's training. A figure the run has not reached is
+         *     absent.
+         */
+        EvalModelFigures: {
+            /** Format: double */
+            epochs?: number | null;
+            /** Format: int64 */
+            images_seen?: number | null;
+            /** Format: int64 */
+            seed?: number | null;
+            /** Format: int64 */
+            steps_done?: number | null;
+            /** Format: int64 */
+            steps_planned?: number | null;
+            stopped_early?: null | components["schemas"]["EvalModelStopped"];
+            /** Format: int64 */
+            train_seconds?: number | null;
+        };
+        /** @description The files a run made, by SHA-256. They are Files of the graph. */
+        EvalModelOutputs: {
+            /** @description `<model>.config.json`. */
+            config?: string | null;
+            /** @description The last value of each metric. */
+            final_metrics?: {
+                [key: string]: number;
+            };
+            /** @description `<model>.items.jsonl`: the manifest of the items the run trained on. */
+            manifest?: string | null;
+            /** @description `<model>.metrics.jsonl`. */
+            metrics?: string | null;
+            /** @description `<model>.safetensors`. */
+            weights?: string | null;
+        };
+        /** @description How far a training run is, in optimiser steps. */
+        EvalModelProgress: {
+            /** Format: int64 */
+            step: number;
+            /** Format: int64 */
+            total_steps: number;
+        };
+        /** @description The run of a model: what it was asked to do and what it cost. */
+        EvalModelRun: {
+            /**
+             * Format: int32
+             * @description The pods the run used (1 to 3).
+             */
+            attempts: number;
+            /**
+             * Format: double
+             * @description What the run charged, at most `reserved_eur`. Set when the run ends.
+             */
+            charged_eur?: number | null;
+            /** @description When the run ended, RFC 3339. */
+            ended?: string | null;
+            gpu: string;
+            /**
+             * Format: int32
+             * @description How long the GPUs were held in all, in seconds, start-up included.
+             */
+            gpu_seconds?: number | null;
+            /**
+             * Format: double
+             * @description The run's limits.
+             */
+            max_eur: number;
+            /** Format: int32 */
+            max_minutes: number;
+            progress?: null | components["schemas"]["EvalModelProgress"];
+            /** @description The price the run is billed at, fixed when the run was created. */
+            quote: components["schemas"]["EvalRunQuote"];
+            region: string;
+            /**
+             * Format: double
+             * @description What the run holds back from the prepaid balance, for all its pods.
+             */
+            reserved_eur: number;
+            /** @description When the first pod was asked for, RFC 3339. */
+            started?: string | null;
+        };
+        /**
+         * @description Where a training run is.
+         * @enum {string}
+         */
+        EvalModelStatus: "queued" | "starting" | "running" | "resuming" | "uploading" | "done" | "failed" | "cancelled";
+        /**
+         * @description Why a run stopped before its planned steps and still gave a model.
+         * @enum {string}
+         */
+        EvalModelStopped: "max_eur" | "max_minutes";
         /**
          * @description The query check of an `ask` golden: the rows of the query Ask wrote
          *     against the rows of the golden query, both read at the same commit. It
@@ -9605,14 +9771,21 @@ export interface components {
             method: string;
             url: string;
         };
-        /** @description A model the operator lets people run on a GPU. */
+        /**
+         * @description A model the operator lets people run on a GPU, a recipe the operator lets
+         *     people train with, or a model this graph trained.
+         */
         EvalRunModel: {
             /**
              * Format: int32
-             * @description The version of the input and output contract it speaks (1).
+             * @description The version of the input and output contract it speaks (1 for a model
+             *     to run, 2 for a recipe).
              */
             contract: number;
-            /** @description The id to pass as `model`. */
+            /**
+             * @description The id to pass as `model` (a model to run), `recipe` (a recipe to train
+             *     with) or `base` (a trained model, `mdl_…`).
+             */
             id: string;
             /**
              * Format: int32
@@ -9620,7 +9793,18 @@ export interface components {
              */
             min_memory_gb: number;
             name: string;
-            /** @description `detect`: boxes on images. */
+            /**
+             * @description The model that runs a trained model's weights (a `detect` model of the
+             *     catalog). Absent for the operator's catalog.
+             */
+            runs_with?: string | null;
+            /**
+             * @description `trained` for a model this graph trained. Absent for the operator's
+             *     catalog.
+             */
+            source?: string | null;
+            status?: null | components["schemas"]["EvalModelStatus"];
+            /** @description `detect`: boxes on images. `train`: a recipe that trains a detector. */
             task: string;
         };
         /** @description `GET /v1/evals/models`: the models a run can use. */
@@ -36956,6 +37140,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalRunModelList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_models_get: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
                 };
             };
             /** @description Bad request */

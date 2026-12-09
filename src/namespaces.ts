@@ -654,6 +654,20 @@ export class EvalsNamespace {
     return this.client.request("GET", "/v1/evals/models", opts);
   }
 
+  /**
+   * A model this graph trained, with the live state of its training run (`GET
+   * /v1/evals/models/get`): status and reason, the run (GPU, quote, limits,
+   * hold, charge, pods used, progress), the recipe, the datasets it used, the
+   * params, the figures and the files it made. `runModels` lists the graph's
+   * trained models with the operator's catalog.
+   */
+  getModel(id: string, opts: CallOptions = {}): Promise<Schemas["EvalModel"]> {
+    return this.client.request("GET", "/v1/evals/models/get", {
+      ...opts,
+      query: { id },
+    });
+  }
+
   /** Settings, golden counts, unlabeled traces, the latest run, and the score by commit. */
   summary(opts: CallOptions = {}): Promise<Schemas["EvalSummaryResponse"]> {
     return this.client.request("GET", "/v1/evals", opts);

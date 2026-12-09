@@ -447,3 +447,48 @@ test("GPU runs map each operation to its route", async () => {
   // The estimate is a read in effect: it carries no key.
   assert.equal(seen[2]?.headers["idempotency-key"], undefined);
 });
+
+test("a trained model is read by its id, with the state of its run", async () => {
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        id: "mdl_0123456789abcdef01234567",
+        object: "eval_model",
+        name: "d4c-s1",
+        source: "trained",
+        task: "detect",
+        status: "running",
+        run: {
+          gpu: "fake-gpu-24",
+          region: "EU-RO-1",
+          quote: {
+            eur_per_hour: 0.7134,
+            locked_until: "2026-12-09T10:05:00.000000Z",
+          },
+          max_eur: 5,
+          max_minutes: 120,
+          reserved_eur: 1.43,
+          attempts: 1,
+          progress: { step: 10, total_steps: 100 },
+        },
+        recipe: "train-a",
+        base: { kind: "recipe", name: "rfdetr-large" },
+        datasets: [{ id: "ds_1", role: "train", items: 4 }],
+        params: { epochs: "5" },
+        figures: {},
+        outputs: {},
+        runs_with: "detector-a",
+        created: "2026-12-09T09:00:00.000000Z",
+      },
+    },
+  ]);
+  const model = await lbb.evals.getModel("mdl_0123456789abcdef01234567");
+  assert.equal(model.status, "running");
+  assert.equal(model.run.progress?.total_steps, 100);
+  assert.equal(model.runs_with, "detector-a");
+  assert.deepEqual(
+    seen.map((s) => `${s.method} ${s.path}`),
+    ["GET /v1/evals/models/get"],
+  );
+  assert.equal(seen[0]?.query.get("id"), "mdl_0123456789abcdef01234567");
+});

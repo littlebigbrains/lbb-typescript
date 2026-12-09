@@ -172,6 +172,7 @@ export type {
   EvalExperimentListOptions,
   EvalExperimentsNamespace,
   EvalExperimentWaitOptions,
+  EvalModel,
   EvalRunModel,
   EvalRunModelList,
 } from "./eval-experiments.js";

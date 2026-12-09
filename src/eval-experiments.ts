@@ -30,6 +30,8 @@ export type EvalExperimentList = Schemas["EvalExperimentList"];
 export type EvalRunModel = Schemas["EvalRunModel"];
 /** The models a run can use. */
 export type EvalRunModelList = Schemas["EvalRunModelList"];
+/** A model this graph trained: its training run, as the API shows it. */
+export type EvalModel = Schemas["EvalModel"];
 /** What a run of a model on a dataset would take and cost. */
 export type EvalBoxRunEstimate = Schemas["EvalBoxRunEstimate"];
 /** The dataset, model, GPU and region of an estimate. */
