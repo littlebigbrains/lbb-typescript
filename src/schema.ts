@@ -8028,6 +8028,14 @@ export interface components {
              * @description Rows of the file that name an item (an image).
              */
             rows: number;
+            /**
+             * Format: int32
+             * @description Present when the arm names a model this graph trained (`model` is a model
+             *     id): how many of the scored images were in the model's training data (its
+             *     manifest, `train` and `val` datasets). A test on images the model saw is no
+             *     test, so any figure above 0 says so.
+             */
+            trained_on_overlap?: number | null;
             /** @description Predicted labels the dataset does not have, at most 20, sorted. */
             unknown_labels?: string[];
         };
@@ -9505,6 +9513,11 @@ export interface components {
             /** @description The datasets the run reads: at least one with role `train`. */
             datasets: components["schemas"]["EvalModelDatasetRequest"][];
             /**
+             * @description Datasets the recipe predicts with the final weights, in the same pod. Each
+             *     becomes an arm of a box experiment, with the model's id as its `model`.
+             */
+            evaluate?: components["schemas"]["EvalModelEvaluateRequest"][];
+            /**
              * @description The model's name: letters, digits and `. _ : @ -`. A name is one model in
              *     a graph, so the same request again answers the model as it stands.
              */
@@ -9584,6 +9597,19 @@ export interface components {
             recipe: string;
             /** @description A region of that GPU. */
             region: string;
+        };
+        /** @description A dataset to evaluate the model on in the same pod, and where the result goes. */
+        EvalModelEvaluateRequest: {
+            /**
+             * @description A dataset of kind `boxes`, created `public`, that shares no image with the
+             *     training datasets (400 `train_eval_overlap`).
+             */
+            dataset: string;
+            /**
+             * @description A box experiment on that dataset that gets an arm of the model's
+             *     predictions. Default: a new experiment.
+             */
+            experiment?: string | null;
         };
         /**
          * @description The figures of a model's training. A figure the run has not reached is
@@ -9941,6 +9967,7 @@ export interface components {
             /** @description `detect`. */
             task: string;
             upload: components["schemas"]["EvalRunInputUpload"];
+            weights?: null | components["schemas"]["EvalRunInputWeights"];
         };
         /** @description Where the container posts its events. */
         EvalRunInputEvents: {
@@ -9989,6 +10016,23 @@ export interface components {
             max_bytes: number;
             /** @description `POST`. */
             method: string;
+            url: string;
+        };
+        /**
+         * @description The weights of a trained model that the model to run loads instead of its
+         *     own: safetensors, with the config the training wrote.
+         */
+        EvalRunInputWeights: {
+            /**
+             * @description The content of the `<model>.config.json` the training wrote:
+             *     `{v: 1, architecture, classes: [{id, name}], resolution, preprocess,
+             *     recipe, base}`.
+             */
+            config: unknown;
+            /** @description `safetensors`. */
+            format: string;
+            sha256: string;
+            /** @description Read the weights' bytes from here with the run token. */
             url: string;
         };
         /**
@@ -10304,11 +10348,21 @@ export interface components {
             sha256: string;
             url?: string | null;
         };
-        /** @description A dataset of the input, with the items the manifest holds of it. */
+        /**
+         * @description A dataset of the input, with the items the manifest holds of it. `role` is
+         *     `train`, `val` or `evaluate`: the container predicts the images of an
+         *     `evaluate` dataset with its final weights, and uploads the predictions as
+         *     `kind=predictions&dataset=<id>` before the weights.
+         */
         EvalTrainInputDataset: {
             id: string;
             /** Format: int32 */
             items: number;
+            /**
+             * @description The labels of an `evaluate` dataset with their ids: a prediction's
+             *     `category_id` is the id of its label (a COCO result).
+             */
+            labels?: components["schemas"]["EvalRunInputLabel"][];
             role: string;
             /** Format: double */
             weight?: number | null;
@@ -10352,13 +10406,19 @@ export interface components {
             /** Format: int32 */
             height?: number | null;
             ignore: components["schemas"]["EvalBox"][];
-            item: string;
+            item: components["schemas"]["EvalTrainItemRef"];
             labels: string[];
             /** @description Read the image's bytes from here with the run token. */
             url: string;
             /** Format: int32 */
             width?: number | null;
         };
+        /**
+         * @description The `item` of a manifest row: the item's name for a `train` or `val` row, and
+         *     for a row of an `evaluate` dataset the image's `image_id` in the predictions (a
+         *     whole number from 1).
+         */
+        EvalTrainItemRef: number | string;
         /** @description `GET /v1/evals/runs/items?cursor=`: a page of the manifest, at most 500 rows. */
         EvalTrainItemsPage: {
             items: components["schemas"]["EvalTrainItem"][];
@@ -10377,8 +10437,7 @@ export interface components {
             height?: number | null;
             /** @description Ignore regions. */
             ignore: components["schemas"]["EvalBox"][];
-            /** @description The item's name. */
-            item: string;
+            item: components["schemas"]["EvalTrainItemRef"];
             /** @description The labels the item is labelled for. */
             labels: string[];
             /** Format: int32 */
