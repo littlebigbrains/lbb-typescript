@@ -8141,7 +8141,9 @@ export interface components {
             ignored: number;
             /**
              * Format: int32
-             * @description Scored images the file has at least one row for.
+             * @description Scored images the file has at least one row for. An image with no row is scored
+             *     all the same (its reference boxes count as missed), so this can be less than the
+             *     report's `items`.
              */
             images: number;
             /**
