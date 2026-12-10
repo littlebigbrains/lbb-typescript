@@ -4,6 +4,13 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- `client.compute.runs({ task, status, graphId, since, until, limit, cursor })` reads every GPU
+  run of the environment (`GET /v1/compute/runs`, `ComputeRunList`): arms that run a model and
+  training runs, with their graph, status, GPU, times, hold, charge and, for a failed run, the
+  last error line of its log. `client.compute.eachRun(...)` follows `next_cursor`. `status: "live"`
+  answers at once with the run that goes now. The route needs a server that has it: an older server
+  answers 404.
+
 ## 0.40.0 (2026-12-09)
 
 - Any `boxes` dataset can run a model on a GPU and train one. A dataset no longer needs
