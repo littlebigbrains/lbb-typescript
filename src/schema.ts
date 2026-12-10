@@ -345,6 +345,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/compute/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every GPU run of the environment, of both tasks (`detect`: an arm of a box experiment that runs a model; `train`: a model's training run), one page over many graphs. A row holds the task, the id (`mdl_…` or `run_…`), the name, the graph, the status and reason, for a failed run `error` (the last error line of its log), the model or recipe, the experiment (an arm) or the evaluations (a training run), the GPU, the region, `created`, `started`, `ended`, `gpu_seconds`, the limit, the hold and the charge (in the currency of the account's prepaid balance) and `progress` (`steps` or `images`). The pages follow the graphs in the order of their ids, and a graph's rows come newest first. A page reads at most 50 graphs, 8 at a time, each within 4 s and the page within 12 s, and at most 200 run records of one kind from a graph. A graph that fails or does not answer in time, a graph with a record this server cannot read and a graph with more records than a page reads are named in `incomplete`, and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. `status=live` reads the environment's two slots instead of the graphs and answers at most two rows. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used. 409 `run_not_enabled` when the server runs no GPU runs */
+        get: operations["get_v1_compute_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/demo/datasets": {
         parameters: {
             query?: never;
@@ -6443,6 +6460,121 @@ export interface components {
             name: string;
             stock: components["schemas"]["ComputeStock"];
         };
+        /** @description One GPU run of the environment. */
+        ComputeRun: {
+            /**
+             * Format: double
+             * @description Set when the run ends.
+             */
+            charged_eur?: number | null;
+            /** @description When the run was made, RFC 3339. */
+            created: string;
+            /** @description `train`: the credential's label, when the run has one. */
+            created_by?: string | null;
+            /** @description `detect`: the dataset of the experiment. */
+            dataset?: string | null;
+            /** @description When the run ended, RFC 3339. */
+            ended?: string | null;
+            /**
+             * @description The last line at level `error` of the log of a failed run, on one line,
+             *     at most 200 characters. Absent when the log has none, or the page did
+             *     not read it.
+             */
+            error?: string | null;
+            /**
+             * @description `train`: the datasets the model is evaluated on, and the experiments
+             *     that hold its arms.
+             */
+            evaluations?: components["schemas"]["ComputeRunEvaluation"][];
+            /** @description `detect`: the box experiment of the arm. */
+            experiment?: string | null;
+            gpu: string;
+            /**
+             * Format: int32
+             * @description How long the GPUs were held, in seconds, start-up included. Set when
+             *     the run ends.
+             */
+            gpu_seconds?: number | null;
+            graph_id: string;
+            /** @description `mdl_…` for a training run (the model's id), `run_…` for an arm. */
+            id: string;
+            /**
+             * Format: double
+             * @description The limit, the hold and the charge, in the currency of the account's
+             *     prepaid balance (the names say EUR as on the run routes).
+             */
+            max_eur: number;
+            /** @description `detect`: the model the arm runs, a catalog id or a trained model's id. */
+            model?: string | null;
+            /** @description The model's name (`train`) or the arm's name (`detect`). */
+            name: string;
+            progress?: null | components["schemas"]["ComputeRunProgress"];
+            reason?: null | components["schemas"]["EvalBoxArmReason"];
+            /** @description `train`: the recipe. */
+            recipe?: string | null;
+            region: string;
+            /** Format: double */
+            reserved_eur: number;
+            /** @description When the GPU was asked for, RFC 3339. */
+            started?: string | null;
+            status: components["schemas"]["EvalModelStatus"];
+            /**
+             * @description `detect`: an arm of a box experiment that runs a model. `train`: a
+             *     model's training run.
+             */
+            task: string;
+        };
+        /**
+         * @description A dataset a training run evaluates its model on, and the box experiment that
+         *     holds the model's arm once the run added it.
+         */
+        ComputeRunEvaluation: {
+            dataset: string;
+            /** @description The experiment, set once the arm was added. */
+            experiment?: string | null;
+        };
+        /** @description A graph of the page whose runs are not all in it. */
+        ComputeRunIncomplete: {
+            graph_id: string;
+            reason: components["schemas"]["ComputeRunIncompleteReason"];
+        };
+        /**
+         * @description Why the runs of a graph of the page may not all be in it.
+         * @enum {string}
+         */
+        ComputeRunIncompleteReason: "timeout" | "error" | "unsupported" | "truncated";
+        /** @description `GET /v1/compute/runs`: ordered by graph, then newest first inside a graph. */
+        ComputeRunList: {
+            data: components["schemas"]["ComputeRun"][];
+            /**
+             * @description More graphs or more runs follow. A page can hold no run and still say
+             *     so.
+             */
+            has_more: boolean;
+            /**
+             * @description The graphs this page covers whose runs may be missing. The cursor has
+             *     passed them. Read one with `GET /v1/evals/models` and
+             *     `GET /v1/evals/experiments/boxes?graph=`.
+             */
+            incomplete: components["schemas"]["ComputeRunIncomplete"][];
+            /** @description Pass as `cursor` for the next page; absent on the last page. */
+            next_cursor?: string | null;
+            /** @description `list`. */
+            object: string;
+        };
+        /** @description How far a run is. */
+        ComputeRunProgress: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            total: number;
+            unit: components["schemas"]["ComputeRunProgressUnit"];
+        };
+        /**
+         * @description The unit of the `progress` of a run.
+         * @enum {string}
+         */
+        ComputeRunProgressUnit: "steps" | "images";
         /**
          * @description How much of a GPU type is in stock in a region.
          * @enum {string}
@@ -31497,6 +31629,161 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComputeGpuList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_compute_runs: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description `detect` or `train`; absent: both */
+                task?: string;
+                /** @description one status (`queued`, `starting`, `running`, `resuming`, `uploading`, `done`, `failed`, `cancelled`), or `live`: every status that has not ended */
+                status?: string;
+                /** @description one graph id: the page reads that graph only. The `graph` a client selects is not a filter of this route */
+                graph_id?: string;
+                /** @description RFC 3339: runs created at or after it */
+                since?: string;
+                /** @description RFC 3339: runs created before it */
+                until?: string;
+                /** @description rows, 1 to 200; default 50 */
+                limit?: string;
+                /** @description the `next_cursor` of the previous page */
+                cursor?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeRunList"];
                 };
             };
             /** @description Bad request */

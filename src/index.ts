@@ -145,6 +145,9 @@ export type {
   ComputeGpu,
   ComputeGpuList,
   ComputeNamespace,
+  ComputeRun,
+  ComputeRunList,
+  ComputeRunsQuery,
 } from "./compute.js";
 export type {
   EvalBoxArmLogs,
