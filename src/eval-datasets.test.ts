@@ -353,3 +353,65 @@ test("the labels of a boxes dataset are set with one write, with a rename only w
       /214 boxes on 37 images/.test(error.message ?? ""),
   );
 });
+
+test("a summary reads a dataset's counts without its items and sends no page", async () => {
+  const SUMMARY = {
+    object: "eval_dataset_summary",
+    id: BOXES.id,
+    kind: "boxes",
+    item_count: 6,
+    commit_seq: 41,
+    status: { todo: 2, done: 3, skipped: 1 },
+    boxes: 11,
+    labels: [
+      { label: "car", boxes: 5 },
+      { label: "person", boxes: 4 },
+      { label: "axe", boxes: 2 },
+    ],
+  };
+  const { client: lbb, seen } = client([
+    { body: SUMMARY },
+    {
+      body: {
+        object: "eval_dataset_summary",
+        id: DATASET.id,
+        kind: "values",
+        item_count: 3,
+      },
+    },
+    {
+      status: 404,
+      body: { error: { code: "not_found", message: "no such dataset" } },
+    },
+  ]);
+  const boxes = await lbb.evals.datasets.summary(BOXES.id);
+  assert.equal(seen[0].method, "GET");
+  assert.equal(seen[0].path, "/v1/evals/datasets/summary");
+  assert.equal(seen[0].query.get("id"), BOXES.id);
+  assert.equal(seen[0].query.get("limit"), null);
+  assert.equal(seen[0].query.get("cursor"), null);
+  assert.equal(boxes.item_count, 6);
+  assert.deepEqual(boxes.status, { todo: 2, done: 3, skipped: 1 });
+  assert.equal(boxes.boxes, 11);
+  assert.deepEqual(
+    boxes.labels?.map((entry) => [entry.label, entry.boxes]),
+    [
+      ["car", 5],
+      ["person", 4],
+      ["axe", 2],
+    ],
+  );
+  assert.equal(boxes.commit_seq, 41);
+  // A dataset that is not a boxes dataset in the graph answers its count only.
+  const values = await lbb.evals.datasets.summary(DATASET.id);
+  assert.equal(seen[1].query.get("id"), DATASET.id);
+  assert.equal(values.kind, "values");
+  assert.equal(values.item_count, 3);
+  assert.equal(values.status, undefined);
+  assert.equal(values.labels, undefined);
+  // An unknown dataset fails with the server's 404.
+  await assert.rejects(
+    lbb.evals.datasets.summary("ds_1791967648726a1b2c3d4e5f6"),
+    (error: unknown) => (error as { status?: number }).status === 404,
+  );
+});

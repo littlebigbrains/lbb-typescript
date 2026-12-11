@@ -138,6 +138,9 @@ export type {
   EvalDatasetList,
   EvalDatasetListOptions,
   EvalDatasetsNamespace,
+  EvalDatasetSummary,
+  EvalDatasetSummaryLabel,
+  EvalDatasetSummaryStatus,
   EvalExpectedValue,
   EvalGradeSource,
 } from "./eval-datasets.js";
