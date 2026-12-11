@@ -42,6 +42,7 @@ const CLIENT_SOURCES = [
   "src/triggered-workflow-worker.ts",
   "src/workflow-tests.ts",
   "src/eval-datasets.ts",
+  "src/eval-examples.ts",
   "src/eval-experiments.ts",
 ].map((file) => resolve(process.cwd(), file));
 

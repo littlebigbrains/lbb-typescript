@@ -5,6 +5,7 @@ import type { LbbClient } from "./client.js";
 import type { RecordsNamespace } from "./records.js";
 import type { FilesNamespace } from "./files.js";
 import { EvalDatasetsNamespace } from "./eval-datasets.js";
+import { EvalExamplesNamespace } from "./eval-examples.js";
 import { EvalExperimentsNamespace } from "./eval-experiments.js";
 import type { ReviewsNamespace } from "./reviews.js";
 import {
@@ -637,11 +638,14 @@ export class SearchTuningNamespace {
 export class EvalsNamespace {
   /** Evals datasets: examples with the outputs a correct run gives. */
   readonly datasets: EvalDatasetsNamespace;
+  /** The examples of a dataset of kind `examples`: save, list, get, history, delete, judge, adjudicate. */
+  readonly examples: EvalExamplesNamespace;
   /** Evals experiments: two configurations of a workflow on one dataset. */
   readonly experiments: EvalExperimentsNamespace;
 
   constructor(private readonly client: LbbClient) {
     this.datasets = new EvalDatasetsNamespace(client);
+    this.examples = new EvalExamplesNamespace(client);
     this.experiments = new EvalExperimentsNamespace(client);
   }
 

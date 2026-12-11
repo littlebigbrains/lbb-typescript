@@ -18,6 +18,13 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   answers at once with the run that goes now. The route needs a server that has it: an older server
   answers 404.
 
+- Examples datasets. `client.evals.examples` has `save` (up to 50 examples in one commit), `list`,
+  `all`, `get` (with `asOfCommitSeq`), `history`, `delete`, `judge` and `adjudicate`.
+  `client.evals.datasets.create` takes `kind: "examples"` with a `template` (`vision.measure`,
+  `pref.pairs`) or a `profile`, and an `origin`. New `datasets.updateProfile(id, profile, expectedRev)`
+  and `datasets.report(id)`. A server that has examples off answers `409 examples_not_enabled`. A
+  refused save answers `400 example_invalid`; `LbbError.details` lists each reason.
+
 ## 0.40.0 (2026-12-09)
 
 - Any `boxes` dataset can run a model on a GPU and train one. A dataset no longer needs
