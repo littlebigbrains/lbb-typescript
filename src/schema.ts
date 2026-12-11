@@ -15930,7 +15930,14 @@ export interface components {
         ModelKeyEntry: {
             /** @description The last 4 characters of the key. */
             key_hint: string;
+            /** @description The Google Cloud project of a `google` key. Absent for the others. */
+            project?: string | null;
             provider: components["schemas"]["ModelKeyProvider"];
+            /**
+             * @description The Vertex AI location of a `google` key: `global`, `us` or `eu` (a key
+             *     stored earlier can name a single region). Absent for the others.
+             */
+            region?: string | null;
             /** Format: int64 */
             set_at_ms: number;
             set_by: components["schemas"]["ModelKeyActor"];
@@ -15954,8 +15961,9 @@ export interface components {
             /** @description The Google Cloud project that runs the calls. `google` only. */
             project?: string | null;
             /**
-             * @description The Vertex AI location: `global`, `eu`, `us` or a region such as
-             *     `europe-west1`. `google` only.
+             * @description The Vertex AI location: `global`, `us` or `eu`; `global` when left out.
+             *     Gemini 4 does not run in a single region such as `europe-west1`, and
+             *     such a value is refused. `google` only.
              */
             region?: string | null;
         };
@@ -15968,6 +15976,12 @@ export interface components {
              */
             enabled: boolean;
             providers: components["schemas"]["ModelKeyEntry"][];
+            /**
+             * @description Said after a save that stored a key it could not test: the provider did
+             *     not answer in time, could not be reached or was rate limiting the
+             *     account. Absent otherwise.
+             */
+            warning?: string | null;
         };
         /** @description `GET /v1/models/registry` — the runs of one kind, newest first. */
         ModelRegistryResponse: {
