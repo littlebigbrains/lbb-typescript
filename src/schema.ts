@@ -9061,7 +9061,7 @@ export interface components {
             source?: null | components["schemas"]["EvalDatasetSource"];
             /**
              * @description `examples` only: the name of a template, a profile the dataset starts
-             *     from (`drawing.takeoff`, `pref.pairs`). Give `template` or `profile`.
+             *     from (`vision.measure`, `pref.pairs`). Give `template` or `profile`.
              */
             template?: string | null;
         };
