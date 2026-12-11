@@ -65,7 +65,7 @@ export interface EvalExampleTarget {
 /** What an annotation says, by `kind`. */
 export type EvalExampleBody =
   | { kind: "label"; label: string }
-  | { kind: "calibration"; per_px: number; unit: string }
+  | { kind: "scale"; per_px: number; unit: string }
   | { kind: "exemplar"; label: string }
   | {
       kind: "value";

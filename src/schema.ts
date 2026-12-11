@@ -9413,7 +9413,7 @@ export interface components {
             agent: string;
             /**
              * @description What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,
-             *     `calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`
+             *     `scale` (`per_px`, `unit`), `exemplar` (`label`), `value`
              *     (`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,
              *     `outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:
              *     a tagged union would number the generated SDK's anonymous enums anew.
@@ -9446,7 +9446,7 @@ export interface components {
         EvalExampleAnnotationWrite: {
             /**
              * @description What the annotation says, by `kind` (see [`EvalExampleBody`]): `label`,
-             *     `calibration` (`per_px`, `unit`), `exemplar` (`label`), `value`
+             *     `scale` (`per_px`, `unit`), `exemplar` (`label`), `value`
              *     (`property`, `value`, `unit?`, `accept?`), `preference` (`a`, `b`,
              *     `outcome`, `margin?`) or `abstain`. A free object in the OpenAPI document:
              *     a tagged union would number the generated SDK's anonymous enums anew.
@@ -9707,7 +9707,7 @@ export interface components {
         /**
          * @description What an annotation is for. `gold` is what a model must reproduce, `exclude`
          *     masks a region out, `context` informs the model or the measuring code (a
-         *     calibration, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.
+         *     scale, an exemplar), `judgment` is one rater's answer, kept in that rater's scope.
          * @enum {string}
          */
         EvalExampleStance: "gold" | "exclude" | "context" | "judgment";
