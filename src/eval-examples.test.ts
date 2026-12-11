@@ -1,0 +1,389 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LbbClient, LbbError, type FetchLike } from "./client.js";
+
+interface Seen {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: Record<string, unknown> | undefined;
+  headers: Record<string, string>;
+}
+
+type Answer = { status?: number; body?: unknown };
+
+function client(answers: Answer[]) {
+  const seen: Seen[] = [];
+  const fetch: FetchLike = async (input, init) => {
+    const url = new URL(input);
+    seen.push({
+      method: init?.method ?? "GET",
+      path: url.pathname,
+      query: url.searchParams,
+      body:
+        typeof init?.body === "string"
+          ? (JSON.parse(init.body) as Record<string, unknown>)
+          : undefined,
+      headers: init?.headers ?? {},
+    });
+    const answer = answers.shift() ?? { body: {} };
+    const status = answer.status ?? 200;
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === "content-type" ? "application/json" : null,
+      },
+      text: async () => JSON.stringify(answer.body ?? {}),
+    };
+  };
+  return {
+    client: new LbbClient({
+      baseUrl: "http://h",
+      graph: "plans",
+      fetch,
+      retryDelayMs: 0,
+      maxRetries: 0,
+    }),
+    seen,
+  };
+}
+
+const DS = "ds_1765263000000a1b2c3d4e5f6";
+const EX = "ex_0123456789abcdef01234567";
+
+test("a dataset of kind examples is created from a template, with an idempotency key", async () => {
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        id: DS,
+        object: "eval_dataset",
+        created: "2026-12-09T10:00:00Z",
+        name: "plans",
+        kind: "examples",
+        item_count: 0,
+        storage: "graph",
+        profile_rev: 1,
+        origin: { kind: "upload" },
+        counts: { examples: 0, by_status: {}, by_split: {} },
+      },
+    },
+  ]);
+  const made = await lbb.evals.datasets.create({
+    name: "plans",
+    kind: "examples",
+    template: "vision.measure",
+    origin: { kind: "upload" },
+  });
+  assert.equal(made.kind, "examples");
+  assert.equal(made.profile_rev, 1);
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.path, "/v1/evals/datasets");
+  assert.deepEqual(seen[0]?.body, {
+    name: "plans",
+    kind: "examples",
+    template: "vision.measure",
+    origin: { kind: "upload" },
+  });
+  assert.match(
+    seen[0]?.headers["idempotency-key"] ?? "",
+    /eval-datasets\.create/,
+  );
+});
+
+test("the profile is replaced against the revision read, and the report is one read", async () => {
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        id: DS,
+        object: "eval_dataset",
+        created: "2026-12-09T10:00:00Z",
+        name: "plans",
+        kind: "examples",
+        item_count: 0,
+        profile_rev: 2,
+      },
+    },
+    {
+      body: {
+        object: "examples_report",
+        dataset: DS,
+        profile_rev: 2,
+        counts: { examples: 3, by_status: { done: 3 }, by_split: {} },
+        queues: { todo: 0, disagree: 1, uncertain: 0, audit: 3, proposals: 0 },
+        agreement: {
+          examples_judged: 3,
+          items: 4,
+          with_majority: 3,
+          examples_all_items_with_majority: 2,
+          judgments: 8,
+          abstain: 0,
+          tie: 0,
+        },
+        labels: [{ code: 1, name: "Flow", selectors: ["polyline"] }],
+      },
+    },
+  ]);
+  const updated = await lbb.evals.datasets.updateProfile(
+    DS,
+    { v: 1, slots: [], labels: [] },
+    1,
+  );
+  assert.equal(updated.profile_rev, 2);
+  assert.equal(seen[0]?.path, "/v1/evals/datasets/profile");
+  assert.deepEqual(seen[0]?.body, {
+    id: DS,
+    profile: { v: 1, slots: [], labels: [] },
+    expected_rev: 1,
+  });
+  assert.match(
+    seen[0]?.headers["idempotency-key"] ?? "",
+    /eval-datasets\.profile/,
+  );
+  const report = await lbb.evals.datasets.report(DS);
+  assert.equal(report.queues.disagree, 1);
+  assert.equal(report.labels[0]?.name, "Flow");
+  assert.equal(seen[1]?.method, "GET");
+  assert.equal(seen[1]?.path, "/v1/evals/datasets/report");
+  assert.equal(seen[1]?.query.get("id"), DS);
+});
+
+test("examples are saved with an idempotency key and read back", async () => {
+  const saved = {
+    object: "example_save",
+    dataset: DS,
+    commit_seq: 12,
+    results: [
+      {
+        key: "plan-01",
+        id: EX,
+        outcome: "created",
+        rev: "rv_aaaaaaaaaaaaaaaaaaaaaaaa",
+        annotation_ids: ["a1"],
+      },
+    ],
+  };
+  const { client: lbb, seen } = client([
+    { body: saved },
+    {
+      body: {
+        object: "example",
+        dataset: DS,
+        id: EX,
+        rev: "rv_aaaaaaaaaaaaaaaaaaaaaaaa",
+        commit_seq: 12,
+        example: { key: "plan-01", status: "todo" },
+        files: [{ sha256: "a".repeat(64), name: "p.png", bytes: 3 }],
+      },
+    },
+  ]);
+  const result = await lbb.evals.examples.save({
+    dataset: DS,
+    via: "mcp",
+    examples: [
+      {
+        key: "plan-01",
+        status: "todo",
+        slots: [{ name: "image", file: "a".repeat(64) }],
+        annotations: [
+          {
+            id: "a1",
+            body: { kind: "label", label: "Flow" },
+            selector: {
+              t: "polyline",
+              v: [
+                [0, 0],
+                [10, 10],
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(result.results[0]?.id, EX);
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.path, "/v1/evals/examples");
+  assert.equal(seen[0]?.body?.via, "mcp");
+  assert.match(
+    seen[0]?.headers["idempotency-key"] ?? "",
+    /eval-examples\.save/,
+  );
+  const read = await lbb.evals.examples.get(DS, "plan-01", {
+    asOfCommitSeq: 11,
+  });
+  assert.equal(read.rev, "rv_aaaaaaaaaaaaaaaaaaaaaaaa");
+  assert.equal(seen[1]?.path, "/v1/evals/examples/get");
+  assert.equal(seen[1]?.query.get("dataset"), DS);
+  assert.equal(seen[1]?.query.get("example"), "plan-01");
+  assert.equal(seen[1]?.query.get("as_of_commit_seq"), "11");
+});
+
+test("a list sends its filters and all follows the cursor", async () => {
+  const summary = (key: string) => ({
+    id: EX,
+    key,
+    status: "done",
+    position: 0,
+    annotations: 2,
+    judgments: 0,
+    uncertain: false,
+  });
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        object: "example_list",
+        dataset: DS,
+        data: [summary("a")],
+        has_more: true,
+        next_cursor: "c1",
+      },
+    },
+    {
+      body: {
+        object: "example_list",
+        dataset: DS,
+        data: [summary("b")],
+        has_more: false,
+      },
+    },
+  ]);
+  const keys: string[] = [];
+  for await (const row of lbb.evals.examples.all(DS, {
+    queue: "disagree",
+    resolved: false,
+    split: "unassigned",
+    label: "Flow",
+    status: "done",
+    limit: 1,
+  }))
+    keys.push(row.key);
+  assert.deepEqual(keys, ["a", "b"]);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0]?.path, "/v1/evals/examples");
+  assert.equal(seen[0]?.query.get("queue"), "disagree");
+  assert.equal(seen[0]?.query.get("resolved"), "false");
+  assert.equal(seen[0]?.query.get("split"), "unassigned");
+  assert.equal(seen[0]?.query.get("label"), "Flow");
+  assert.equal(seen[0]?.query.get("status"), "done");
+  assert.equal(seen[0]?.query.get("limit"), "1");
+  assert.equal(seen[1]?.query.get("cursor"), "c1");
+});
+
+test("history, delete, judge and adjudicate use their routes", async () => {
+  const adjudication = {
+    mode: "majority",
+    raters: 2,
+    items: [{ result: "decisive", judgments: ["j1", "j2"], gold: "g1" }],
+    resolved: false,
+  };
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        object: "example_history",
+        dataset: DS,
+        id: EX,
+        commits: [
+          { seq: 12, at: "2026-12-09T10:00:00Z", added: 5, removed: 0 },
+        ],
+        has_more: false,
+      },
+    },
+    { body: { id: EX, object: "example", deleted: true, commit_seq: 13 } },
+    {
+      body: {
+        object: "example",
+        dataset: DS,
+        id: EX,
+        rater: "account:42",
+        annotation_ids: ["j1"],
+        commit_seq: 14,
+        adjudication,
+      },
+    },
+    { body: { object: "example", dataset: DS, id: EX, adjudication } },
+  ]);
+  const history = await lbb.evals.examples.history(DS, "plan-01", { limit: 5 });
+  assert.equal(history.commits[0]?.seq, 12);
+  assert.equal(seen[0]?.path, "/v1/evals/examples/history");
+  assert.equal(seen[0]?.query.get("limit"), "5");
+  const deleted = await lbb.evals.examples.delete(DS, "plan-01");
+  assert.equal(deleted.deleted, true);
+  assert.equal(seen[1]?.method, "DELETE");
+  assert.equal(seen[1]?.query.get("dataset"), DS);
+  assert.match(
+    seen[1]?.headers["idempotency-key"] ?? "",
+    /eval-examples\.delete/,
+  );
+  const judged = await lbb.evals.examples.judge({
+    dataset: DS,
+    example: "plan-01",
+    rater: "alice",
+    via: "mcp",
+    annotations: [{ body: { kind: "abstain" } }],
+  });
+  assert.equal(judged.rater, "account:42");
+  assert.equal(seen[2]?.path, "/v1/evals/examples/judgments");
+  assert.equal(seen[2]?.body?.rater, "alice");
+  const adjudicated = await lbb.evals.examples.adjudicate({
+    dataset: DS,
+    example: "plan-01",
+    pick: ["j1"],
+  });
+  assert.equal(adjudicated.adjudication.items[0]?.gold, "g1");
+  assert.equal(seen[3]?.path, "/v1/evals/examples/adjudicate");
+  assert.deepEqual(seen[3]?.body?.pick, ["j1"]);
+});
+
+test("a refused save keeps the code and the reasons of the server", async () => {
+  const { client: lbb } = client([
+    {
+      status: 400,
+      body: {
+        error: {
+          type: "invalid_request_error",
+          code: "example_invalid",
+          message: "the example breaks 1 rule",
+          param: null,
+          request_id: "req_1",
+          details: [
+            {
+              example: "plan-01",
+              annotation: "a1",
+              path: "selector",
+              message: "polyline not allowed for Valve",
+              code: "selector_not_allowed",
+            },
+          ],
+        },
+      },
+    },
+    {
+      status: 409,
+      body: {
+        error: {
+          type: "conflict_error",
+          code: "examples_not_enabled",
+          message: "off",
+        },
+      },
+    },
+  ]);
+  await assert.rejects(
+    lbb.evals.examples.save({ dataset: DS, examples: [] }),
+    (error: unknown) => {
+      assert.ok(error instanceof LbbError);
+      assert.equal(error.status, 400);
+      assert.equal(error.code, "example_invalid");
+      const details = error.details as unknown as { code: string }[];
+      assert.equal(details[0]?.code, "selector_not_allowed");
+      return true;
+    },
+  );
+  await assert.rejects(lbb.evals.examples.list(DS), (error: unknown) => {
+    assert.ok(error instanceof LbbError);
+    assert.equal(error.code, "examples_not_enabled");
+    return true;
+  });
+});

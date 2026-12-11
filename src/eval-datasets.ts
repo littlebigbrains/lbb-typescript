@@ -8,6 +8,11 @@
 // that dataset up to date. Reference: `docs/reference/server.md` ("Evals
 // datasets").
 import type { LbbClient, Schemas } from "./client.js";
+import type {
+  EvalExamplesDataset,
+  EvalExamplesDatasetCreateRequest,
+  EvalExamplesReport,
+} from "./eval-examples.js";
 import type { CallOptions } from "./transport.js";
 
 /** A dataset: its name, kind, grading settings and, from `get`, its items. */
@@ -65,7 +70,7 @@ export interface EvalDatasetItemOptions extends CallOptions {
   asOfCommitSeq?: number;
 }
 
-/** `client.evals.datasets`: create, list, all, get, summary, allItems, item, addItems, setLabels, export, coco and delete. */
+/** `client.evals.datasets`: create, list, all, get, summary, allItems, item, addItems, setLabels, updateProfile, report, export, coco and delete. */
 export class EvalDatasetsNamespace {
   constructor(private readonly client: LbbClient) {}
 
@@ -79,11 +84,23 @@ export class EvalDatasetsNamespace {
    * image. The client sends an
    * idempotency key (or yours), so a retry answers the same dataset; the
    * same key with another body fails with `409 idempotency_conflict`.
+   * `kind: "examples"` makes a dataset of examples from a `template`
+   * (`vision.measure`, `pref.pairs`) or a `profile`, with an `origin`; a
+   * server whose `LBB_EXAMPLES_DATASETS` is off answers `409
+   * examples_not_enabled`.
    */
   create(
+    request: EvalExamplesDatasetCreateRequest,
+    opts?: CallOptions,
+  ): Promise<EvalExamplesDataset>;
+  create(
     request: EvalDatasetCreateRequest,
+    opts?: CallOptions,
+  ): Promise<EvalDataset>;
+  create(
+    request: EvalDatasetCreateRequest | EvalExamplesDatasetCreateRequest,
     opts: CallOptions = {},
-  ): Promise<EvalDataset> {
+  ): Promise<EvalDataset | EvalExamplesDataset> {
     return this.client.request("POST", "/v1/evals/datasets", {
       ...opts,
       idempotencyKey:
@@ -235,6 +252,42 @@ export class EvalDatasetsNamespace {
       query: { id },
       body:
         rename && Object.keys(rename).length ? { labels, rename } : { labels },
+    });
+  }
+
+  /**
+   * Replace the profile of an examples dataset
+   * (`POST /v1/evals/datasets/profile`). `expectedRev` is the `profile_rev`
+   * the caller read; another value is `409 example_rev_mismatch`. A label
+   * keeps its code by name, a new label takes the next code, and a code is
+   * never reused. A change that would invalidate saved annotations is `409
+   * profile_in_use` with the counts in `details`. Answers the dataset.
+   */
+  updateProfile(
+    id: string,
+    profile: Record<string, unknown>,
+    expectedRev: number,
+    opts: CallOptions = {},
+  ): Promise<EvalExamplesDataset> {
+    return this.client.request("POST", "/v1/evals/datasets/profile", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ??
+        this.client.idempotencyKey("eval-datasets.profile"),
+      body: { id, profile, expected_rev: expectedRev },
+    });
+  }
+
+  /**
+   * The state of an examples dataset (`GET /v1/evals/datasets/report`):
+   * counts, the label-page queues, the raters' agreement per judged item and
+   * the whole label list. It reads every example (at most 5,000), so it is
+   * for a dataset page, not for a loop.
+   */
+  report(id: string, opts: CallOptions = {}): Promise<EvalExamplesReport> {
+    return this.client.request("GET", "/v1/evals/datasets/report", {
+      ...opts,
+      query: { id },
     });
   }
 
