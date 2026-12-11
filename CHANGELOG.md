@@ -4,6 +4,13 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- `client.evals.datasets.summary(id)` reads a dataset's counts without its items
+  (`GET /v1/evals/datasets/summary`, `EvalDatasetSummary`). A `boxes` dataset in the graph
+  answers `item_count`, `status` (`{ todo, done, skipped }`), `boxes` and `labels`
+  (`{ label, boxes }`, the most boxes first, at most 200) from two aggregate reads, so a page
+  can show a large dataset at once. Any other dataset answers `id`, `kind` and `item_count`.
+  The route needs a server that has it: an older server answers 404.
+
 - `client.compute.runs({ task, status, graphId, since, until, limit, cursor })` reads every GPU
   run of the environment (`GET /v1/compute/runs`, `ComputeRunList`): arms that run a model and
   training runs, with their graph, status, GPU, times, hold, charge and, for a failed run, the

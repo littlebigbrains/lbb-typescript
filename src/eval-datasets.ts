@@ -29,6 +29,16 @@ export type EvalDatasetList = Schemas["EvalDatasetList"];
 export type EvalDatasetItemRead = Schemas["EvalDatasetItemRead"];
 /** A deleted dataset: `{ id, object: "eval_dataset", deleted: true }`. */
 export type EvalDatasetDeleted = Schemas["EvalDatasetDeleted"];
+/**
+ * A dataset's counts from `summary`: `{ object: "eval_dataset_summary", id, kind,
+ * item_count, commit_seq?, status?, boxes?, labels? }`. A `boxes` dataset in the graph
+ * also answers its items by `status`, its `boxes` and the boxes of each label.
+ */
+export type EvalDatasetSummary = Schemas["EvalDatasetSummary"];
+/** `summary`'s `status`: a `boxes` dataset's items that are `todo`, `done` and `skipped`. */
+export type EvalDatasetSummaryStatus = Schemas["EvalDatasetSummaryStatus"];
+/** One entry of `summary`'s `labels`: a label's name and its boxes. */
+export type EvalDatasetSummaryLabel = Schemas["EvalDatasetSummaryLabel"];
 
 /** The page of {@link EvalDatasetsNamespace.list}. */
 export interface EvalDatasetListOptions extends CallOptions {
@@ -55,7 +65,7 @@ export interface EvalDatasetItemOptions extends CallOptions {
   asOfCommitSeq?: number;
 }
 
-/** `client.evals.datasets`: create, list, all, get, allItems, item, addItems, setLabels, export, coco and delete. */
+/** `client.evals.datasets`: create, list, all, get, summary, allItems, item, addItems, setLabels, export, coco and delete. */
 export class EvalDatasetsNamespace {
   constructor(private readonly client: LbbClient) {}
 
@@ -115,6 +125,24 @@ export class EvalDatasetsNamespace {
     return this.client.request("GET", "/v1/evals/datasets/get", {
       ...opts,
       query: { id, limit, cursor },
+    });
+  }
+
+  /**
+   * A dataset's counts without its items (`GET /v1/evals/datasets/summary`),
+   * read from the graph at once however many items it has. A `boxes` dataset
+   * in the graph answers `item_count`, `status` (`{ todo, done, skipped }`; an
+   * item with no status is `done`), `boxes` (the boxes over all items, without
+   * ignore regions) and `labels` (`{ label, boxes }` for each label that has
+   * boxes, the most boxes first and by name among equals, at most 200). Any
+   * other dataset answers `id`, `kind` and `item_count` only. A dataset that
+   * does not exist fails with `404`. The route needs a server that has it: an
+   * older server answers `404`.
+   */
+  summary(id: string, opts: CallOptions = {}): Promise<EvalDatasetSummary> {
+    return this.client.request("GET", "/v1/evals/datasets/summary", {
+      ...opts,
+      query: { id },
     });
   }
 

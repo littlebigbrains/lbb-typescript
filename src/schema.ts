@@ -724,6 +724,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/datasets/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A dataset's counts, read from the graph without its items. A `boxes` dataset in the graph (`storage: graph`) answers its items by `status` (`todo`, `done`, `skipped`; an item with no status is `done`), `boxes` (the boxes over all items, without ignore regions) and `labels` (the boxes of each label that has some, the most boxes first and by name among equals, at most 200), from two aggregate reads of the graph. Any other dataset answers `id`, `kind` and `item_count` only. 404 for no such dataset */
+        get: operations["get_v1_evals_datasets_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/examples": {
         parameters: {
             query?: never;
@@ -9261,6 +9278,73 @@ export interface components {
          * @enum {string}
          */
         EvalDatasetStorage: "object" | "graph";
+        /**
+         * @description `GET /v1/evals/datasets/summary?id=`: a dataset's counts, read from the
+         *     graph without its items. A `boxes` dataset in the graph answers its items by
+         *     status and its boxes by label; any other dataset answers `id`, `kind` and
+         *     `item_count` only.
+         */
+        EvalDatasetSummary: {
+            /**
+             * Format: int64
+             * @description A `boxes` dataset in the graph: the boxes over all items, without the
+             *     ignore regions.
+             */
+            boxes?: number | null;
+            /**
+             * Format: int64
+             * @description A `graph` dataset: the graph commit of the last save, as a get gives it.
+             */
+            commit_seq?: number | null;
+            /** @description The dataset's id. */
+            id: string;
+            /**
+             * @description Items the dataset holds. For a `boxes` dataset in the graph, the sum of
+             *     `status`.
+             */
+            item_count: number;
+            kind: components["schemas"]["EvalDatasetKind"];
+            /**
+             * @description A `boxes` dataset in the graph: the boxes of each label that has some,
+             *     the most boxes first and by name among equals. At most 200 entries;
+             *     `boxes` counts the others too.
+             */
+            labels?: components["schemas"]["EvalDatasetSummaryLabel"][] | null;
+            /** @description `eval_dataset_summary`. */
+            object: string;
+            status?: null | components["schemas"]["EvalDatasetSummaryStatus"];
+        };
+        /** @description The boxes one label has in a `boxes` dataset. */
+        EvalDatasetSummaryLabel: {
+            /**
+             * Format: int64
+             * @description Boxes with the label, without the ignore regions.
+             */
+            boxes: number;
+            /** @description The label's name. */
+            label: string;
+        };
+        /**
+         * @description Items of a `boxes` dataset by where a person is with them: `todo`, `done`
+         *     and `skipped`.
+         */
+        EvalDatasetSummaryStatus: {
+            /**
+             * Format: int64
+             * @description Items that are labelled. An item with no status counts here.
+             */
+            done: number;
+            /**
+             * Format: int64
+             * @description Items left out on purpose.
+             */
+            skipped: number;
+            /**
+             * Format: int64
+             * @description Items not labelled yet.
+             */
+            todo: number;
+        };
         /** @description An example as the server answers it: the mirror of the crate's `Example`. */
         EvalExample: {
             /** @description Gold, context and exclude annotations: the example scope. */
@@ -35578,6 +35662,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalExamplesReport"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_datasets_summary: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the dataset's id */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDatasetSummary"];
                 };
             };
             /** @description Bad request */
