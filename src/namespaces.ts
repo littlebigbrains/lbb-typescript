@@ -894,12 +894,62 @@ export class EvalsNamespace {
   }
 
   /**
+   * State numbers a model got on a test that ran outside LBB (`POST
+   * /v1/evals/models/results`): `{ results: [{ test, scorer, label, value, ci?,
+   * n_unit?, vs?, test_settings?, source?, notes? }] }`, at most 200 in a call,
+   * and a model holds at most 500. The `test` is named by `name`, `release`
+   * (`rel_…`), `dataset` (`ds_…`) or `described` (data outside LBB, found or
+   * made by its name and version). A reported result is never a result LBB
+   * scored: it has `kind: "reported"` and never joins a scored delta. The same
+   * test, reference, scorer, label and settings again is the same result: the
+   * same number changes nothing and another number replaces it, so the client
+   * retries the call. Works for a model LBB trained and a model that ran
+   * outside LBB. The numbers come back as `reported_results` of
+   * {@link EvalsNamespace.getModel}.
+   */
+  reportModelResults(
+    id: string,
+    body: Schemas["EvalModelResultsRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModelResultsReceipt"]> {
+    return this.client.request("POST", "/v1/evals/models/results", {
+      ...opts,
+      retry: opts.retry ?? true,
+      query: { id },
+      body,
+    });
+  }
+
+  /**
+   * Import models that ran outside LBB, the datasets they used and the numbers
+   * reported of them in one call (`POST /v1/evals/models/import`). `dry_run` is
+   * always stated: `true` checks everything and writes nothing, and the answer
+   * lists, for each dataset and model, whether it would be created, exists as
+   * stated or conflicts, for each field how many models know it or say they do
+   * not, and the `issues`. With `dry_run: false` everything is checked first
+   * and nothing is written when any item is refused; else the described
+   * datasets, the models (a parent or a control first) and the results are
+   * written, each idempotently, so the client retries the call. At most 100
+   * models, 200 datasets and 2,000 results.
+   */
+  importModels(
+    body: Schemas["EvalModelImportRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModelImportReport"]> {
+    return this.client.request("POST", "/v1/evals/models/import", {
+      ...opts,
+      retry: opts.retry ?? true,
+      body,
+    });
+  }
+
+  /**
    * Start a model that ran outside LBB and log it through a journal that loses
    * nothing when LBB is not there. Returns a {@link ModelRun} with `log`,
-   * `logParams`, `logTags`, `logOutput`, `note`, `heartbeat` and `finish`.
-   * Every call is appended to `<journalDir>/<name>.jsonl` (default
-   * `.lbb/models`) before it is sent. A call that gets no answer, or a 5xx,
-   * does not throw: the run goes offline and keeps journaling, and
+   * `logParams`, `logTags`, `logOutput`, `note`, `reportResults`, `heartbeat`
+   * and `finish`. Every call is appended to `<journalDir>/<name>.jsonl`
+   * (default `.lbb/models`) before it is sent. A call that gets no answer, or
+   * a 5xx, does not throw: the run goes offline and keeps journaling, and
    * `run.sync()` or {@link syncModelJournal} sends the rest later. A 4xx
    * answer (`param_conflict`) is thrown. Not for a browser: it writes files.
    */

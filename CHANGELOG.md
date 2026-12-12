@@ -28,6 +28,29 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   first line that fails. The Python SDK writes and reads the same format. The run writes files, so
   it needs Node.js.
 
+- Numbers stated of a model, and models imported in one call. `client.evals.reportModelResults(id,
+  { results })` (`POST /v1/evals/models/results`) states numbers a model got on a test that ran
+  outside LBB: 1 to 200 results a call, each `{ test, scorer, label, value, ci?, n_unit?, vs?,
+  test_settings?, source?, notes? }`, at most 500 on a model. A reported result is never one LBB
+  scored: a model shows it as `reported_results`, each with `kind: "reported"`. The same result
+  again changes nothing and another number replaces it, so the client retries the call. It answers
+  an `EvalModelResultsReceipt` (`accepted`, `updated`, `unchanged`, `total`).
+  `client.evals.importModels({ dry_run, datasets?, models?, results? })`
+  (`POST /v1/evals/models/import`, at most 100 models, 200 datasets and 2,000 results a call;
+  `dry_run` is always stated) writes nothing with `dry_run: true` and answers an
+  `EvalModelImportReport`; with `dry_run: false` it checks everything first and writes nothing
+  when any item is refused. It is safe to repeat, so the client retries it.
+  `ModelRun.reportResults(results)` journals a `results` line, then sends it, like `note`; more
+  than 200 results go in calls of 200, in order, and `sync()` replays a `results` line. `results`
+  is a new call name of the journal; its format stays `lbb-model-journal/1`.
+
+- A model start takes data that is not in LBB. In `datasets[]` of `startExternalModel` and
+  `startRun`, an entry names either `dataset` (a `ds_…` id, now optional) or the new `described`
+  (`EvalDescribedDataset`: `name`, `version`, `url?`, `rows?`, `digest?`, `notes?`): exactly one of
+  the two. LBB finds or makes the described dataset by name and version, and never trains on it
+  (`400 described_dataset_not_trainable`); another value of a field that both state is
+  `409 described_dataset_conflict`. A reported result names such a test in `test.described`.
+
 - The comments of `client.evals.estimateModel`, `trainModel`, `cancelModel` and `continueModel` name what the routes
   take. `trainModel` takes `evaluate` (`{ dataset, experiment? }`), `params`, and the limits of its `run`
   (`max_eur` and `max_minutes`), and a key of yours as `idempotencyKey` (the client makes one when you give none).
