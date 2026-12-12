@@ -168,6 +168,152 @@ test("noteModel posts the hypothesis and the decision", async () => {
   assert.deepEqual(seen[0]?.body, body);
 });
 
+test("reportModelResults posts the results of a model by id and returns the receipt", async () => {
+  const receipt = {
+    object: "eval_model_results",
+    model: ID,
+    accepted: 1,
+    updated: 1,
+    unchanged: 0,
+    total: 4,
+  };
+  const { client: lbb, seen } = client([{ body: receipt }]);
+  const body = {
+    results: [
+      {
+        test: { name: "clean-set", reference: "v2", examples: 160 },
+        scorer: { name: "metrics", version: "a1" },
+        label: "all",
+        value: 0.81,
+        ci: [0.75, 0.86],
+        n_unit: "image",
+        test_settings: { zoom: "2" },
+        notes: "n",
+      },
+      {
+        test: { described: { name: "public-pool-x", version: "2026-01" } },
+        scorer: { name: "metrics" },
+        label: "dims",
+        value: 0.7,
+        vs: { model: "detector-a", delta: -0.05, ci: [-0.1, 0] },
+        source: { file: SHA, location: "table 2" },
+      },
+    ],
+  };
+  const answer = await lbb.evals.reportModelResults(ID, body);
+
+  assert.deepEqual(answer, receipt);
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.path, "/v1/evals/models/results");
+  assert.equal(seen[0]?.query.get("id"), ID);
+  assert.equal(seen[0]?.query.get("graph"), "g1");
+  assert.deepEqual(seen[0]?.body, body);
+  // A repeat is safe, so the client sends no idempotency key of its own.
+  assert.equal(seen[0]?.headers["idempotency-key"], undefined);
+});
+
+test("importModels posts the import and returns the report", async () => {
+  const report = {
+    object: "eval_model_import",
+    dry_run: true,
+    applied: false,
+    datasets: [
+      {
+        name: "public-pool-x",
+        version: "2026-01",
+        id: "ds_x",
+        action: "create",
+      },
+    ],
+    models: [
+      {
+        name: "reader-v1",
+        id: "mdl_x",
+        action: "create",
+        known: ["base"],
+        unknown: ["seed"],
+      },
+    ],
+    results: [
+      { model: "reader-v1", name: "all", create: 1, update: 0, unchanged: 0 },
+    ],
+    fields: { base: { known: 1, unknown: 0, conflicts: 0 } },
+    issues: [],
+  };
+  const { client: lbb, seen } = client([{ body: report }, { body: report }]);
+  const body = {
+    dry_run: true,
+    datasets: [{ name: "public-pool-x", version: "2026-01", rows: 1200 }],
+    models: [
+      {
+        name: "reader-v1",
+        status: "done" as const,
+        base: { name: "base-a" },
+        datasets: [
+          {
+            described: { name: "public-pool-x", version: "2026-01" },
+            role: "train" as const,
+          },
+        ],
+        unknown: ["seed"],
+        field_sources: { base: "notes.md#1" },
+        started: "2026-01-02",
+      },
+    ],
+    results: [
+      {
+        model: "reader-v1",
+        result: {
+          test: { name: "clean-set" },
+          scorer: { name: "metrics" },
+          label: "all",
+          value: 0.8,
+        },
+      },
+    ],
+  };
+  const answer = await lbb.evals.importModels(body);
+  await lbb.evals.importModels({ dry_run: false });
+
+  assert.deepEqual(answer, report);
+  assert.deepEqual(
+    seen.map((s) => `${s.method} ${s.path}`),
+    ["POST /v1/evals/models/import", "POST /v1/evals/models/import"],
+  );
+  assert.equal(seen[0]?.query.get("graph"), "g1");
+  assert.equal(seen[0]?.query.get("id"), null);
+  assert.deepEqual(seen[0]?.body, body);
+  assert.deepEqual(seen[1]?.body, { dry_run: false });
+});
+
+test("the two calls of results and import retry a 503, as a repeat is safe", async () => {
+  const unavailable = { status: 503, body: { error: { code: "busy" } } };
+  const { client: lbb, seen } = client([
+    unavailable,
+    { body: { object: "eval_model_results", model: ID } },
+    unavailable,
+    { body: { object: "eval_model_import", dry_run: false } },
+  ]);
+  await lbb.evals.reportModelResults(ID, { results: [] });
+  await lbb.evals.importModels({ dry_run: false });
+  // `retry: false` turns the retry off.
+  const { client: once, seen: tried } = client([unavailable, unavailable]);
+  await assert.rejects(
+    once.evals.reportModelResults(ID, { results: [] }, { retry: false }),
+  );
+
+  assert.deepEqual(
+    seen.map((s) => s.path),
+    [
+      "/v1/evals/models/results",
+      "/v1/evals/models/results",
+      "/v1/evals/models/import",
+      "/v1/evals/models/import",
+    ],
+  );
+  assert.equal(tried.length, 1);
+});
+
 test("the four calls on a model by id retry a 503, as a repeat is safe", async () => {
   const unavailable = { status: 503, body: { error: { code: "busy" } } };
   const { client: lbb, seen } = client([
@@ -216,6 +362,40 @@ test("the refusals of a model keep their codes", async () => {
         error.code === code && error.status === status,
     );
     // A refusal is not retried.
+    assert.equal(seen.length, 1);
+  }
+});
+
+test("the refusals of a described dataset keep their codes", async () => {
+  const described = {
+    name: "public-pool-x",
+    version: "2026-01",
+  };
+  for (const [status, code, call] of [
+    [
+      400,
+      "described_dataset_not_trainable",
+      (lbb: LbbClient) =>
+        lbb.evals.startExternalModel({
+          name: "run-1",
+          datasets: [{ described, role: "train" }],
+        }),
+    ],
+    [
+      409,
+      "described_dataset_conflict",
+      (lbb: LbbClient) =>
+        lbb.evals.importModels({ dry_run: false, datasets: [described] }),
+    ],
+  ] as const) {
+    const { client: lbb, seen } = client([
+      { status, body: { error: { type: "x", code, message: "no" } } },
+    ]);
+    await assert.rejects(
+      call(lbb),
+      (error: { code?: string; status?: number }) =>
+        error.code === code && error.status === status,
+    );
     assert.equal(seen.length, 1);
   }
 });
