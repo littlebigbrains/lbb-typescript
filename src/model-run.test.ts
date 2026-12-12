@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,13 +21,15 @@ type Forced = { status: number; code?: string } | undefined;
 
 /**
  * A fake server for external models: a model is its name, a metric point is
- * its step, name and context, and a param keeps its first value.
+ * its step, name and context, a param keeps its first value, and a reported
+ * result is its test, scorer, label and settings, with its last value.
  */
 function server() {
   const calls: Call[] = [];
   const ids = new Map<string, string>();
   const points = new Set<string>();
   const params = new Map<string, string>();
+  const stated = new Map<string, number>();
   const control: {
     down: boolean;
     force: (call: Call) => Forced;
@@ -104,6 +107,38 @@ function server() {
           names: 1,
         });
       }
+      case "/v1/evals/models/results": {
+        let accepted = 0;
+        let updated = 0;
+        let unchanged = 0;
+        for (const result of call.body.results as {
+          test: unknown;
+          scorer: unknown;
+          label: string;
+          value: number;
+          test_settings?: unknown;
+        }[]) {
+          const key = JSON.stringify([
+            id,
+            result.test,
+            result.scorer,
+            result.label,
+            result.test_settings,
+          ]);
+          if (!stated.has(key)) accepted += 1;
+          else if (stated.get(key) === result.value) unchanged += 1;
+          else updated += 1;
+          stated.set(key, result.value);
+        }
+        return reply(200, {
+          object: "eval_model_results",
+          model: id,
+          accepted,
+          updated,
+          unchanged,
+          total: stated.size,
+        });
+      }
       default:
         return reply(200, { id, source: "external", status: call.body.status });
     }
@@ -111,6 +146,7 @@ function server() {
   return {
     calls,
     points,
+    stated,
     control,
     client: new LbbClient({
       baseUrl: "http://h",
@@ -756,5 +792,353 @@ test("a sync of a line before any start fails and sends nothing", async () => {
     assert.equal(result.sent, 0);
     assert.equal(result.failed[0]?.seq, 1);
     assert.equal(calls.length, 0);
+  });
+});
+
+// ---- reported results ---------------------------------------------------------------------------
+
+function reported(label: string, value: number, extra: object = {}) {
+  return {
+    test: { name: "clean-set", reference: "v1" },
+    scorer: { name: "metrics", version: "a1" },
+    label,
+    value,
+    ...extra,
+  };
+}
+
+test("reportResults journals the call before it sends it", async () => {
+  await folder(async (dir) => {
+    const { client, calls, control } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    let journalWhenSent = "";
+    control.force = (call) => {
+      if (call.path.endsWith("/results")) {
+        journalWhenSent = readFileSync(run.journalPath, "utf8");
+      }
+      return undefined;
+    };
+    const results = [
+      reported("all", 0.5, { ci: [0.4, 0.6], n_unit: "image" }),
+      reported("dims", 0.7, {
+        test_settings: { zoom: "2" },
+        vs: { model: "detector-a", delta: 0.1 },
+      }),
+    ];
+    await run.reportResults(results);
+
+    // The results line was on the disk when the request came in.
+    const written = journalWhenSent
+      .trimEnd()
+      .split("\n")
+      .map((row) => JSON.parse(row) as Record<string, unknown>);
+    assert.deepEqual(
+      written.slice(1).map((line) => [line.seq, line.call]),
+      [
+        [1, "start"],
+        [2, "results"],
+      ],
+    );
+    assert.deepEqual(written[2]?.body, { results });
+
+    assert.deepEqual(calls.map(route), ["/external", "/results"]);
+    assert.equal(calls[1]?.method, "POST");
+    assert.equal(calls[1]?.query.get("id"), ID1);
+    assert.deepEqual(calls[1]?.body, { results });
+    assert.equal(await readFile(join(dir, "m1.cursor"), "utf8"), "2\n");
+    // The journal format did not change.
+    assert.equal(
+      (await lines(run.journalPath))[0]?.format,
+      "lbb-model-journal/1",
+    );
+  });
+});
+
+test("reportResults offline only journals, and sync delivers it in order", async () => {
+  await folder(async (dir) => {
+    const { client, calls, control, stated: stored } = server();
+    control.down = true;
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    assert.equal(run.offline, true);
+    const tried = calls.length;
+    await run.logTags(["a"]);
+    await run.reportResults([reported("all", 0.5)]);
+    await run.reportResults([reported("all", 0.6), reported("dims", 0.7)]);
+    assert.equal(calls.length, tried);
+    assert.deepEqual(
+      (await lines(run.journalPath)).slice(1).map((line) => line.call),
+      ["start", "update", "results", "results"],
+    );
+
+    control.down = false;
+    const result = await run.sync();
+    assert.deepEqual(result, { sent: 4, skipped: 0, failed: [] });
+    assert.equal(run.offline, false);
+    assert.deepEqual(
+      calls.slice(tried).map((call) => [route(call), call.query.get("id")]),
+      [
+        ["/external", null],
+        ["/external/update", ID1],
+        ["/results", ID1],
+        ["/results", ID1],
+      ],
+    );
+    // The second call replaced the number of "all" and added "dims".
+    assert.deepEqual([...stored.values()], [0.6, 0.7]);
+    assert.equal(await readFile(join(dir, "m1.cursor"), "utf8"), "4\n");
+  });
+});
+
+test("a 5xx on reportResults sends the run offline and the call stays for sync", async () => {
+  await folder(async (dir) => {
+    const { client, calls, control, stated: stored } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    control.force = (call) =>
+      call.path.endsWith("/results") ? { status: 503 } : undefined;
+    await run.reportResults([reported("all", 0.5)]);
+    assert.equal(run.offline, true);
+    // The client tried the call 3 times.
+    assert.equal(
+      calls.filter((call) => call.path.endsWith("/results")).length,
+      3,
+    );
+
+    control.force = () => undefined;
+    assert.deepEqual(await run.sync(), { sent: 1, skipped: 1, failed: [] });
+    assert.equal(stored.size, 1);
+  });
+});
+
+test("a replay of a results line is safe", async () => {
+  await folder(async (dir) => {
+    const { client, calls, stated: stored } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    await run.reportResults([reported("all", 0.5), reported("dims", 0.7)]);
+    // The cursor is lost: the replay sends everything again.
+    await rm(join(dir, "m1.cursor"));
+    const before = calls.length;
+    assert.deepEqual(await syncModelJournal(client, run.journalPath), {
+      sent: 2,
+      skipped: 0,
+      failed: [],
+    });
+    assert.deepEqual(calls.slice(before).map(route), ["/external", "/results"]);
+    assert.equal(stored.size, 2);
+    assert.deepEqual([...stored.values()], [0.5, 0.7]);
+  });
+});
+
+test("a 4xx on reportResults is thrown, and the line stays in the journal", async () => {
+  await folder(async (dir) => {
+    const { client, calls, control } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    control.force = (call) =>
+      call.path.endsWith("/results")
+        ? { status: 400, code: "invalid_request" }
+        : undefined;
+    await assert.rejects(
+      run.reportResults([reported("all", 0.5)]),
+      (error: unknown) =>
+        error instanceof LbbError &&
+        error.status === 400 &&
+        error.code === "invalid_request",
+    );
+    // A refusal is not retried, and it does not send the run offline.
+    assert.equal(
+      calls.filter((call) => call.path.endsWith("/results")).length,
+      1,
+    );
+    assert.equal(run.offline, false);
+
+    control.force = () => undefined;
+    await run.logTags(["a"]);
+    assert.deepEqual(
+      (await lines(run.journalPath))
+        .slice(1)
+        .map((line) => [line.seq, line.call]),
+      [
+        [1, "start"],
+        [2, "results"],
+        [3, "update"],
+      ],
+    );
+    // The cursor does not pass the line that failed.
+    assert.equal(await readFile(join(dir, "m1.cursor"), "utf8"), "1\n");
+
+    // A sync sends the line again and reaches the end.
+    assert.deepEqual(await run.sync(), { sent: 2, skipped: 1, failed: [] });
+  });
+});
+
+test("a sync reports the 4xx of a results line and stops there", async () => {
+  await folder(async (dir) => {
+    const { client, control } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    control.force = (call) =>
+      call.path.endsWith("/results")
+        ? { status: 409, code: "model_source_conflict" }
+        : undefined;
+    await assert.rejects(run.reportResults([reported("all", 0.5)]), LbbError);
+    await run.logTags(["a"]);
+    const result = await syncModelJournal(client, run.journalPath);
+    assert.equal(result.sent, 0);
+    assert.equal(result.failed.length, 1);
+    assert.equal(result.failed[0]?.seq, 2);
+    assert.equal(
+      (result.failed[0]?.error as LbbError).code,
+      "model_source_conflict",
+    );
+  });
+});
+
+test("reportResults splits more than 200 results into calls of 200, in order", async () => {
+  await folder(async (dir) => {
+    const { client, calls, stated: stored } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    const results = Array.from({ length: 450 }, (_, index) =>
+      reported(`label-${index}`, index),
+    );
+    await run.reportResults(results);
+
+    const sent = calls.filter((call) => call.path.endsWith("/results"));
+    assert.deepEqual(
+      sent.map((call) => (call.body.results as unknown[]).length),
+      [200, 200, 50],
+    );
+    assert.deepEqual(
+      sent.flatMap((call) =>
+        (call.body.results as { label: string }[]).map((r) => r.label),
+      ),
+      results.map((result) => result.label),
+    );
+    assert.equal(stored.size, 450);
+    // One journal line for each call, as it was sent.
+    const journal = await lines(run.journalPath);
+    assert.deepEqual(
+      journal.slice(1).map((line) => [line.seq, line.call]),
+      [
+        [1, "start"],
+        [2, "results"],
+        [3, "results"],
+        [4, "results"],
+      ],
+    );
+    assert.deepEqual(journal[2]?.body, sent[0]?.body);
+    assert.deepEqual(journal[4]?.body, sent[2]?.body);
+    assert.equal(await readFile(join(dir, "m1.cursor"), "utf8"), "4\n");
+
+    // Exactly 200 is one call.
+    await run.reportResults(results.slice(0, 200));
+    assert.equal(
+      calls.filter((call) => call.path.endsWith("/results")).length,
+      4,
+    );
+  });
+});
+
+test("reportResults checks the list before it journals anything", async () => {
+  await folder(async (dir) => {
+    const { client, calls } = server();
+    const run = await client.evals.startRun(
+      { name: "m1" },
+      { journalDir: dir },
+    );
+    await assert.rejects(run.reportResults([]), TypeError);
+    for (const bad of [
+      reported("all", Number.NaN),
+      reported("all", Infinity),
+      reported("all", 0.5, { ci: [0.1, Number.NaN] }),
+      reported("all", 0.5, { vs: { model: "detector-a", delta: Infinity } }),
+    ]) {
+      await assert.rejects(
+        run.reportResults([reported("ok", 1), bad]),
+        TypeError,
+      );
+    }
+    assert.equal((await lines(run.journalPath)).length, 2);
+    assert.equal(calls.length, 1);
+
+    await run.finish("done");
+    await assert.rejects(
+      run.reportResults([reported("all", 1)]),
+      /has finished/,
+    );
+  });
+});
+
+test("a journal that another SDK wrote with a results line can be synced", async () => {
+  await folder(async (dir) => {
+    const { client, calls } = server();
+    const path = join(dir, "m-9.jsonl");
+    const result = reported("all", 0.25, { notes: "n" });
+    const rows = [
+      {
+        format: "lbb-model-journal/1",
+        name: "m-9",
+        created: "2026-12-12T09:00:00Z",
+      },
+      { seq: 1, at: 1_000, call: "start", body: { name: "m-9" } },
+      { seq: 2, at: 1_001, call: "results", body: { results: [result] } },
+    ];
+    await writeFile(
+      path,
+      rows.map((row) => JSON.stringify(row)).join("\n") + "\n",
+    );
+
+    assert.deepEqual(await syncModelJournal(client, path), {
+      sent: 2,
+      skipped: 0,
+      failed: [],
+    });
+    assert.deepEqual(calls.map(route), ["/external", "/results"]);
+    assert.equal(calls[1]?.query.get("id"), ID1);
+    assert.deepEqual(calls[1]?.body, { results: [result] });
+  });
+});
+
+test("a model start takes a described dataset in place of a dataset of the graph", async () => {
+  await folder(async (dir) => {
+    const { client, calls } = server();
+    const body = {
+      name: "m1",
+      datasets: [
+        {
+          described: {
+            name: "public-pool-x",
+            version: "2026-01",
+            url: "https://example.test/pool",
+            rows: 1_200,
+          },
+          role: "train" as const,
+          weight: 0.5,
+        },
+        { dataset: "ds_0123456789abcdef01234567", role: "val" as const },
+      ],
+    };
+    const run = await client.evals.startRun(body, { journalDir: dir });
+
+    assert.deepEqual(calls[0]?.body, body);
+    assert.deepEqual((await lines(run.journalPath))[1]?.body, body);
   });
 });

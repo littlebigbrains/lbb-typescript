@@ -1,8 +1,8 @@
 // A run of a model that trains outside LBB, logged through an offline journal.
 //
 // `client.evals.startRun(body)` starts the model and returns a `ModelRun`. Each
-// call of the run (`start`, `update`, `metrics`, `note`, `finish`) is appended to
-// a journal file before it is sent, so a script that loses LBB (no network, a
+// call of the run (`start`, `update`, `metrics`, `note`, `results`, `finish`) is
+// appended to a journal file before it is sent, so a script that loses LBB (no network, a
 // 5xx) loses nothing: the run goes offline, keeps journaling, and `sync()` sends
 // the rest. `syncModelJournal(client, path)` replays any journal file, also one
 // that another SDK wrote: the format is the same in every SDK.
@@ -14,9 +14,13 @@
 //   {"seq":2,"at":<ms since epoch>,"call":"metrics","body":{"points":[…]}}
 //
 // `safeName` is the model name with each character outside `[A-Za-z0-9._@-]`
-// replaced by `_`. `call` is `start`, `update`, `finish`, `metrics` or `note`, and
-// `body` is the exact request body of the route. Next to it, `<safeName>.cursor`
-// holds the last `seq` that was sent, as a decimal number.
+// replaced by `_`. `call` is `start`, `update`, `finish`, `metrics`, `note` or
+// `results`, and `body` is the exact request body of the route. Next to it,
+// `<safeName>.cursor` holds the last `seq` that was sent, as a decimal number.
+//
+// The format string stays `lbb-model-journal/1`: `results` is a call name added
+// to the format, and a journal without it reads as before. A reader that is
+// older than the call refuses a journal that holds a `results` line.
 import type { LbbClient, Schemas } from "./client.js";
 import { isTransportFailure, LbbError } from "./transport.js";
 
@@ -26,6 +30,8 @@ export const MODEL_JOURNAL_FORMAT = "lbb-model-journal/1";
 export const MODEL_JOURNAL_DEFAULT_DIR = ".lbb/models";
 /** The most points a `metrics` call holds, and so a journal line. */
 export const MODEL_METRICS_BATCH_MAX = 1_000;
+/** The most results a `results` call holds, and so a journal line. */
+export const MODEL_RESULTS_BATCH_MAX = 200;
 
 const METRIC_NAME = /^[a-z0-9_./-]{1,100}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -33,9 +39,12 @@ const CONTEXT_PAIRS_MAX = 8;
 const CONTEXT_KEY_MAX_CHARS = 40;
 const CONTEXT_VALUE_MAX_CHARS = 200;
 
-/** The five calls a journal line can hold. */
+/**
+ * The six calls a journal line can hold. `results` was added to the journal
+ * format `lbb-model-journal/1`, which did not change.
+ */
 export type ModelJournalCall =
-  "start" | "update" | "finish" | "metrics" | "note";
+  "start" | "update" | "finish" | "metrics" | "note" | "results";
 
 /** The first line of a journal. */
 export interface ModelJournalHeader {
@@ -97,6 +106,7 @@ export interface ModelRunFinishOptions {
 }
 
 type MetricPoint = Schemas["EvalMetricPoint"];
+type Result = Schemas["EvalReportedResultInput"];
 
 // ---- files --------------------------------------------------------------------------------------
 //
@@ -168,6 +178,7 @@ const CALLS: ReadonlySet<string> = new Set([
   "finish",
   "metrics",
   "note",
+  "results",
 ]);
 
 /** The journal read back: the header and the lines, in order. */
@@ -404,6 +415,12 @@ async function sendLine(
         line.body as Schemas["EvalModelNoteRequest"],
       );
       break;
+    case "results":
+      await evals.reportModelResults(
+        modelId,
+        line.body as unknown as Schemas["EvalModelResultsRequest"],
+      );
+      break;
     case "finish":
       await evals.finishExternalModel(
         modelId,
@@ -478,10 +495,11 @@ async function replay(
  * Send what a journal file holds and LBB has not got. It reads the journal in
  * order: `start` first (LBB knows a model by its name, so the same `start`
  * again is the same model, and the id comes from its answer), then `update`,
- * `metrics`, `note` and `finish` of that model. A cursor file next to the
- * journal (`<name>.cursor`) holds the last `seq` sent, so a later sync sends
- * only what came after. A replay is safe: LBB keeps a metric point once, and
- * takes a param again with the same value as no change.
+ * `metrics`, `note`, `results` and `finish` of that model. A cursor file next
+ * to the journal (`<name>.cursor`) holds the last `seq` sent, so a later sync
+ * sends only what came after. A replay is safe: LBB keeps a metric point once,
+ * takes a param again with the same value as no change, and a result again as
+ * the same result.
  *
  * It stops at the first line that fails and reports it in `failed`; the lines
  * before it stay sent. It throws only when the journal cannot be read.
@@ -525,6 +543,25 @@ function checkPoint(
   ) {
     throw new TypeError(
       "context takes at most 8 pairs of strings, with keys of 1 to 40 characters and values of up to 200",
+    );
+  }
+}
+
+/** The numbers of a result must be finite: `JSON.stringify` writes any other as `null`. */
+function checkResult(result: Result, index: number): void {
+  const numbers: unknown[] = [
+    result.value,
+    ...(result.ci ?? []),
+    ...(result.vs?.ci ?? []),
+    result.vs?.delta ?? 0,
+  ];
+  if (
+    numbers.some(
+      (value) => typeof value !== "number" || !Number.isFinite(value),
+    )
+  ) {
+    throw new TypeError(
+      `result ${index + 1}: value, ci and vs.delta must be finite numbers`,
     );
   }
 }
@@ -715,6 +752,37 @@ export class ModelRun {
       await this.deliver(seq, true, async (id) => {
         this.lastModel = await this.client.evals.noteModel(id, body);
       });
+    });
+  }
+
+  /**
+   * State numbers the model got on a test that ran outside LBB
+   * (`client.evals.reportModelResults`): 1 or more results, each
+   * `{ test, scorer, label, value, ci?, n_unit?, vs?, test_settings?, source?,
+   * notes? }`. A reported result is never one LBB scored. The same result again
+   * changes nothing and another number replaces it, so a replay is safe. A list
+   * of more than 200 goes in calls of 200, in order, each a `results` line of
+   * the journal (a call name added to `lbb-model-journal/1`, which did not
+   * change). The numbers must be finite: `NaN` is a `TypeError`.
+   */
+  reportResults(results: Result[]): Promise<void> {
+    return this.serial(async () => {
+      this.open();
+      if (!Array.isArray(results) || results.length === 0) {
+        throw new TypeError("reportResults takes 1 or more results");
+      }
+      results.forEach(checkResult);
+      for (
+        let start = 0;
+        start < results.length;
+        start += MODEL_RESULTS_BATCH_MAX
+      ) {
+        const batch = results.slice(start, start + MODEL_RESULTS_BATCH_MAX);
+        const seq = await this.journal.append("results", { results: batch });
+        await this.deliver(seq, true, async (id) => {
+          await this.client.evals.reportModelResults(id, { results: batch });
+        });
+      }
     });
   }
 

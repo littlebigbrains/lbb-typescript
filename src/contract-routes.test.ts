@@ -111,3 +111,15 @@ test("the client issues the five routes of an external model", () => {
     assert.equal(routes.has(route), true, `the client does not issue ${route}`);
   }
 });
+
+test("the client issues the two routes of reported results and import", () => {
+  const spec = specOperations();
+  const routes = clientRoutes();
+  for (const route of [
+    "POST /v1/evals/models/results",
+    "POST /v1/evals/models/import",
+  ]) {
+    assert.equal(spec.has(route), true, `${route} is not in the contract`);
+    assert.equal(routes.has(route), true, `the client does not issue ${route}`);
+  }
+});
