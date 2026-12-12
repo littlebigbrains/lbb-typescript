@@ -4,6 +4,30 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- Models that ran outside LBB. `client.evals` has five methods for an external model (`source:
+  "external"`): `startExternalModel(body)` (`POST /v1/evals/models/external`: idempotent by `name`,
+  `status` `running` or `planned`, sends an idempotency key), `updateExternalModel(id, body = {})`
+  (params, tags, notes, outputs, figures, step; an empty body is a heartbeat),
+  `finishExternalModel(id, { status, figures?, cost?, outputs? })` (`done`, `failed` or `stopped`),
+  `logModelMetrics(id, { points })` (at most 1,000 points a call, each kept once; answers an
+  `EvalModelMetricsReceipt`) and `noteModel(id, { hypothesis?, decision?, decision_note?, tags?,
+  notes? })`. The last four are safe to repeat, so the client retries them. `getModel` and
+  `runModels` read external models too. A refusal is `409 model_source_conflict`,
+  `409 param_conflict`, `409 model_finished` or `400 metric_points_limit`.
+
+- `client.evals.startRun(body, { journalDir? })` starts an external model and returns a `ModelRun`
+  with `log(values, { step, context? })`, `flush()`, `logParams`, `logTags`, `logOutput`, `update`,
+  `note`, `heartbeat`, `finish(status, { figures?, cost?, outputs? })` and `sync()`. Points wait in
+  memory and go in calls of at most 1,000. Each call is appended to a journal file
+  (`<journalDir>/<name>.jsonl`, default `.lbb/models`, format `lbb-model-journal/1`) before it is
+  sent. When LBB cannot be reached (no answer, a timeout, a 5xx or a 429) nothing is lost and
+  nothing throws: the run goes `offline`, keeps journaling, and `run.sync()` sends the rest. A
+  4xx answer such as `param_conflict` is thrown, and the line stays in the journal.
+  `syncModelJournal(client, path)` replays any journal file in order from its cursor file
+  (`<name>.cursor`, the last `seq` sent) and returns `{ sent, skipped, failed }`; it stops at the
+  first line that fails. The Python SDK writes and reads the same format. The run writes files, so
+  it needs Node.js.
+
 - The comments of `client.evals.estimateModel`, `trainModel`, `cancelModel` and `continueModel` name what the routes
   take. `trainModel` takes `evaluate` (`{ dataset, experiment? }`), `params`, and the limits of its `run`
   (`max_eur` and `max_minutes`), and a key of yours as `idempotencyKey` (the client makes one when you give none).

@@ -96,3 +96,18 @@ test("every TS client route is contracted", () => {
       `(typo or removed route?): ${missing.join(", ")}`,
   );
 });
+
+test("the client issues the five routes of an external model", () => {
+  const spec = specOperations();
+  const routes = clientRoutes();
+  for (const route of [
+    "POST /v1/evals/models/external",
+    "POST /v1/evals/models/external/update",
+    "POST /v1/evals/models/external/finish",
+    "POST /v1/evals/models/metrics",
+    "POST /v1/evals/models/note",
+  ]) {
+    assert.equal(spec.has(route), true, `${route} is not in the contract`);
+    assert.equal(routes.has(route), true, `the client does not issue ${route}`);
+  }
+});

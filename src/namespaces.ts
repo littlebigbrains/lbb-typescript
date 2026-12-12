@@ -7,6 +7,11 @@ import type { FilesNamespace } from "./files.js";
 import { EvalDatasetsNamespace } from "./eval-datasets.js";
 import { EvalExamplesNamespace } from "./eval-examples.js";
 import { EvalExperimentsNamespace } from "./eval-experiments.js";
+import {
+  startModelRun,
+  type ModelRun,
+  type ModelRunOptions,
+} from "./model-run.js";
 import type { ReviewsNamespace } from "./reviews.js";
 import {
   parseLbbError,
@@ -777,6 +782,132 @@ export class EvalsNamespace {
       query: { id },
       body,
     });
+  }
+
+  /**
+   * Start a model that ran outside LBB, or resume it (`POST
+   * /v1/evals/models/external`). The body is `{ name, status?, group?, tags?,
+   * base?, architecture?, method?, parent?, control?, factor_declared?,
+   * hypothesis?, notes?, datasets?, reward?, params?, non_semantic?, seed?,
+   * code?, compute? }`. The name is the model: the same name again is the same
+   * model (`409 model_source_conflict` when a model LBB trained holds it).
+   * `status` is `running` (default) or `planned`. Params are strings, and a
+   * param does not change once it is logged (`409 param_conflict`). Returns
+   * the model with `source: "external"`. The client sends an idempotency key
+   * (or yours, as `idempotencyKey`). For a script that must not lose its
+   * numbers when LBB is not there, see `startRun`.
+   */
+  startExternalModel(
+    body: Schemas["EvalExternalModelStartRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models/external", {
+      ...opts,
+      idempotencyKey:
+        opts.idempotencyKey ??
+        this.client.idempotencyKey("evals.start-external-model"),
+      body,
+    });
+  }
+
+  /**
+   * Add to a running external model (`POST /v1/evals/models/external/update`):
+   * `params`, `non_semantic`, `tags`, `notes` (replaces them), `outputs`
+   * (Files by SHA-256, or objects outside LBB with a `uri`), `figures` and
+   * `step`. Every field is optional: an empty body is a heartbeat, which keeps
+   * a `running` model from showing `stopped` after 24 hours of silence. A param
+   * logged twice with the same value changes nothing; with another value it is
+   * `409 param_conflict`. `409 model_finished` after the model ended. A repeat
+   * is safe, so the client retries it.
+   */
+  updateExternalModel(
+    id: string,
+    body: Schemas["EvalExternalModelUpdateRequest"] = {},
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models/external/update", {
+      ...opts,
+      retry: opts.retry ?? true,
+      query: { id },
+      body,
+    });
+  }
+
+  /**
+   * End an external model (`POST /v1/evals/models/external/finish`). `status`
+   * is `done`, `failed` or `stopped`; `figures`, `cost` (`{ amount, currency,
+   * source? }`, whole units), `outputs`, `params` and `non_semantic` are
+   * optional. The server writes the one curve file of the metrics. The same
+   * status again answers the model as it stands, so the client retries it.
+   */
+  finishExternalModel(
+    id: string,
+    body: Schemas["EvalExternalModelFinishRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models/external/finish", {
+      ...opts,
+      retry: opts.retry ?? true,
+      query: { id },
+      body,
+    });
+  }
+
+  /**
+   * Log metric points of a model (`POST /v1/evals/models/metrics`): `{ points:
+   * [{ step, name, value, at?, context? }] }`, at most 1,000 in a call
+   * (`400 metric_points_limit` past the model's limits). A metric name is
+   * `[a-z0-9_./-]`, 1 to 100 characters. A point is one per step, name and
+   * context: a point sent twice is kept once and counted in `duplicates`, so
+   * the client retries the call. `409 model_finished` after the model ended.
+   */
+  logModelMetrics(
+    id: string,
+    body: Schemas["EvalModelMetricsRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModelMetricsReceipt"]> {
+    return this.client.request("POST", "/v1/evals/models/metrics", {
+      ...opts,
+      retry: opts.retry ?? true,
+      query: { id },
+      body,
+    });
+  }
+
+  /**
+   * The intent and the decision about a model (`POST /v1/evals/models/note`):
+   * `hypothesis`, `decision` (`keep`, `drop` or `park`), `decision_note`,
+   * `tags` to add and `notes`. A field not sent is not changed. A repeat is
+   * safe, so the client retries it.
+   */
+  noteModel(
+    id: string,
+    body: Schemas["EvalModelNoteRequest"],
+    opts: CallOptions = {},
+  ): Promise<Schemas["EvalModel"]> {
+    return this.client.request("POST", "/v1/evals/models/note", {
+      ...opts,
+      retry: opts.retry ?? true,
+      query: { id },
+      body,
+    });
+  }
+
+  /**
+   * Start a model that ran outside LBB and log it through a journal that loses
+   * nothing when LBB is not there. Returns a {@link ModelRun} with `log`,
+   * `logParams`, `logTags`, `logOutput`, `note`, `heartbeat` and `finish`.
+   * Every call is appended to `<journalDir>/<name>.jsonl` (default
+   * `.lbb/models`) before it is sent. A call that gets no answer, or a 5xx,
+   * does not throw: the run goes offline and keeps journaling, and
+   * `run.sync()` or {@link syncModelJournal} sends the rest later. A 4xx
+   * answer (`param_conflict`) is thrown. Not for a browser: it writes files.
+   */
+  startRun(
+    body: Schemas["EvalExternalModelStartRequest"],
+    options: ModelRunOptions = {},
+  ): Promise<ModelRun> {
+    return startModelRun(this.client, body, options);
   }
 
   /** Settings, golden counts, unlabeled traces, the latest run, and the score by commit. */

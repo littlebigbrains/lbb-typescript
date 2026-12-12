@@ -49,6 +49,7 @@ test("the runtime entrypoint exposes only the supported public values", () => {
     "spreadsheetRange",
     "stableHashHex",
     "starters",
+    "syncModelJournal",
     "triggeredWorkflow",
     "workflow",
     "workflowOfIdentity",
