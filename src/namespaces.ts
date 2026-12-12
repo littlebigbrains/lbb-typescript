@@ -676,7 +676,12 @@ export class EvalsNamespace {
    * What a training run would take and cost (`POST /v1/evals/models/estimate`):
    * the seconds the GPU is held, a quote that holds its price for 5 minutes and
    * `max_eur`, the most a run with the default limits charges (`max_cost`: the
-   * same amount with its currency). It writes nothing and reserves nothing.
+   * same amount with its currency; `quote.per_hour` is the price an hour in the
+   * same way). It writes nothing and reserves nothing, so it carries no
+   * idempotency key. The request is `{ recipe, datasets, gpu, region, params? }`:
+   * it takes no `evaluate` and no limits, so its figures are those of the
+   * defaults (`max_eur` 10, `max_minutes` 120). Show them to the person before
+   * `trainModel`, which spends the prepaid balance.
    */
   estimateModel(
     body: Schemas["EvalModelEstimateRequest"],
@@ -689,11 +694,18 @@ export class EvalsNamespace {
   }
 
   /**
-   * Train a model (`POST /v1/evals/models`): a recipe of `runModels` on public
-   * `boxes` datasets, on a rented GPU. The run holds its most from the prepaid
-   * balance for all its pods. A model is its training run: read it with
-   * `getModel`, follow it with `modelLogs`. The same request again answers the
-   * model as it stands.
+   * Train a model (`POST /v1/evals/models`): a recipe of `runModels` on `boxes`
+   * datasets, on a rented GPU. The body is `{ name, recipe, datasets, params?,
+   * evaluate?, run: { gpu, region, max_eur?, max_minutes? } }`: `datasets` are
+   * `{ id, role: "train" | "val", weight? }` with at least one `train`,
+   * `evaluate` are datasets (`{ dataset, experiment? }`) the final weights
+   * predict on in the same pod, each becoming an arm of a box experiment, and
+   * `run.max_eur` (more than 0, at most 1,000, default 10) and `run.max_minutes`
+   * (1 to 720, default 120) limit what the run can charge and hold. The run
+   * holds its most from the prepaid balance for all its pods. A model is its
+   * training run: read it with `getModel`, follow it with `modelLogs`. The
+   * client sends an idempotency key (or yours, as `idempotencyKey`), and the
+   * same request again answers the model as it stands.
    */
   trainModel(
     body: Schemas["EvalModelCreateRequest"],
@@ -726,7 +738,8 @@ export class EvalsNamespace {
   /**
    * Stop a training run (`POST /v1/evals/models/cancel`): the pods are
    * terminated, the money the pods used is charged and the rest of the hold is
-   * released. A repeat changes nothing.
+   * released. A repeat changes nothing. The client sends an idempotency key (or
+   * yours, as `idempotencyKey`).
    */
   cancelModel(
     id: string,
@@ -742,7 +755,14 @@ export class EvalsNamespace {
 
   /**
    * A new model that starts from the last resume checkpoint of a model whose
-   * run ended without weights (`POST /v1/evals/models/continue`).
+   * run ended without weights (`failed` or `cancelled`; `POST
+   * /v1/evals/models/continue`). The body is `{ name, run? }`: it trains on the
+   * same datasets, with the same recipe, base and params, so it takes no
+   * `datasets`, `params` or `evaluate`. `run` (`{ gpu, region, max_eur?,
+   * max_minutes? }`) changes the GPU, region and limits; without it the new run
+   * has those of the model it continues. It spends the prepaid balance like
+   * `trainModel`. The client sends an idempotency key (or yours, as
+   * `idempotencyKey`).
    */
   continueModel(
     id: string,

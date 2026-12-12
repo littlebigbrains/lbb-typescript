@@ -581,6 +581,285 @@ test("training runs map each operation to its route", async () => {
   assert.deepEqual(seen[4]?.body, { name: "d4c-s2" });
 });
 
+const TRAINED = {
+  id: "mdl_0123456789abcdef01234567",
+  object: "eval_model",
+  name: "d4c-s1",
+  source: "trained",
+  task: "detect",
+  status: "queued",
+  run: {
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+    quote: {
+      eur_per_hour: 0.7134,
+      per_hour: { amount: 0.7134, currency: "usd" },
+      locked_until: "2026-12-12T10:05:00Z",
+    },
+    max_eur: 5,
+    max_cost: { amount: 5, currency: "usd" },
+    max_minutes: 60,
+    reserved_eur: 5,
+    reserved: { amount: 5, currency: "usd" },
+    attempts: 1,
+  },
+  recipe: "train-a",
+  base: { kind: "recipe" },
+  datasets: [{ id: "ds_1", role: "train", items: 4 }],
+  params: { epochs: "20" },
+  figures: {},
+  outputs: {},
+  created: "2026-12-12T09:00:00Z",
+};
+
+test("trainModel sends the evaluations, the params and the limits of the run, and keeps the caller's idempotency key", async () => {
+  const { client: lbb, seen } = client([{ body: TRAINED }, { body: TRAINED }]);
+  const datasets = [
+    { id: "ds_1", role: "train", weight: 2 },
+    { id: "ds_2", role: "val" },
+  ];
+  const trained = await lbb.evals.trainModel(
+    {
+      name: "d4c-s1",
+      recipe: "train-a",
+      datasets,
+      params: { epochs: "20" },
+      evaluate: [
+        { dataset: "ds_eval" },
+        { dataset: "ds_eval2", experiment: "exp_1" },
+      ],
+      run: {
+        gpu: "fake-gpu-24",
+        region: "EU-RO-1",
+        max_eur: 5,
+        max_minutes: 60,
+      },
+    },
+    { idempotencyKey: "train-d4c-s1-1" },
+  );
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.path, "/v1/evals/models");
+  assert.deepEqual(seen[0]?.body, {
+    name: "d4c-s1",
+    recipe: "train-a",
+    datasets,
+    params: { epochs: "20" },
+    evaluate: [
+      { dataset: "ds_eval" },
+      { dataset: "ds_eval2", experiment: "exp_1" },
+    ],
+    run: {
+      gpu: "fake-gpu-24",
+      region: "EU-RO-1",
+      max_eur: 5,
+      max_minutes: 60,
+    },
+  });
+  assert.equal(seen[0]?.headers["idempotency-key"], "train-d4c-s1-1");
+  // The money of the run has its currency next to the old fields.
+  assert.equal(trained.run.max_eur, 5);
+  assert.deepEqual(trained.run.max_cost, { amount: 5, currency: "usd" });
+  assert.deepEqual(trained.run.reserved, { amount: 5, currency: "usd" });
+  assert.equal(trained.run.quote.per_hour?.currency, "usd");
+  assert.equal(trained.run.charged, undefined);
+  // Without a key the client makes one, and a body with only what it needs is sent as it is.
+  await lbb.evals.trainModel({
+    name: "d4c-s1",
+    recipe: "train-a",
+    datasets: [{ id: "ds_1", role: "train" }],
+    run: { gpu: "fake-gpu-24", region: "EU-RO-1" },
+  });
+  assert.match(
+    seen[1]?.headers["idempotency-key"] ?? "",
+    /^evals\.train-model:/,
+  );
+  assert.deepEqual(seen[1]?.body, {
+    name: "d4c-s1",
+    recipe: "train-a",
+    datasets: [{ id: "ds_1", role: "train" }],
+    run: { gpu: "fake-gpu-24", region: "EU-RO-1" },
+  });
+});
+
+test("estimateModel sends the recipe, the datasets, the params and the GPU, writes nothing and shows the money with its currency", async () => {
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        seconds: 860,
+        quote: TRAINED.run.quote,
+        max_eur: 10,
+        max_cost: { amount: 10, currency: "usd" },
+      },
+    },
+    {
+      body: {
+        seconds: 192,
+        quote: { eur_per_hour: 0.7134, locked_until: "2026-12-12T10:05:00Z" },
+        max_eur: 1.43,
+      },
+    },
+  ]);
+  const estimate = await lbb.evals.estimateModel({
+    recipe: "train-a",
+    datasets: [{ id: "ds_1", role: "train" }],
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+    params: { epochs: "20" },
+  });
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.path, "/v1/evals/models/estimate");
+  assert.deepEqual(seen[0]?.body, {
+    recipe: "train-a",
+    datasets: [{ id: "ds_1", role: "train" }],
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+    params: { epochs: "20" },
+  });
+  // An estimate writes nothing: no key of its own.
+  assert.equal(seen[0]?.headers["idempotency-key"], undefined);
+  assert.equal(estimate.seconds, 860);
+  assert.equal(estimate.max_eur, 10);
+  assert.deepEqual(estimate.max_cost, { amount: 10, currency: "usd" });
+  assert.equal(estimate.quote.per_hour?.amount, 0.7134);
+  assert.equal(estimate.quote.locked_until, "2026-12-12T10:05:00Z");
+  // A server that leaves out the twins (an older one, or a reply that could not read the currency in time) has the old fields.
+  const old = await lbb.evals.estimateModel({
+    recipe: "train-a",
+    datasets: [{ id: "ds_1", role: "train" }],
+    gpu: "fake-gpu-24",
+    region: "EU-RO-1",
+  });
+  assert.equal(old.max_cost, undefined);
+  assert.equal(old.quote.per_hour, undefined);
+  assert.equal(old.max_eur, 1.43);
+  assert.equal(seen[1]?.body?.params, undefined);
+});
+
+test("continueModel sends the new name, and the run only when it changes, and cancelModel and continueModel keep the caller's key", async () => {
+  const { client: lbb, seen } = client([
+    { body: { ...TRAINED, name: "d4c-s2" } },
+    { body: { ...TRAINED, name: "d4c-s2" } },
+    { body: { ...TRAINED, status: "cancelled" } },
+    { body: { ...TRAINED, status: "cancelled" } },
+  ]);
+  await lbb.evals.continueModel(TRAINED.id, { name: "d4c-s2" });
+  assert.equal(seen[0]?.path, "/v1/evals/models/continue");
+  assert.equal(seen[0]?.query.get("id"), TRAINED.id);
+  assert.deepEqual(seen[0]?.body, { name: "d4c-s2" });
+  assert.match(
+    seen[0]?.headers["idempotency-key"] ?? "",
+    /^evals\.continue-model:/,
+  );
+  await lbb.evals.continueModel(
+    TRAINED.id,
+    {
+      name: "d4c-s2",
+      run: {
+        gpu: "fake-gpu-48",
+        region: "EU-DE-1",
+        max_eur: 20,
+        max_minutes: 90,
+      },
+    },
+    { idempotencyKey: "continue-1" },
+  );
+  assert.deepEqual(seen[1]?.body, {
+    name: "d4c-s2",
+    run: {
+      gpu: "fake-gpu-48",
+      region: "EU-DE-1",
+      max_eur: 20,
+      max_minutes: 90,
+    },
+  });
+  assert.equal(seen[1]?.headers["idempotency-key"], "continue-1");
+  const cancelled = await lbb.evals.cancelModel(TRAINED.id, {
+    idempotencyKey: "stop-1",
+  });
+  assert.equal(seen[2]?.path, "/v1/evals/models/cancel");
+  assert.equal(seen[2]?.query.get("id"), TRAINED.id);
+  assert.equal(seen[2]?.headers["idempotency-key"], "stop-1");
+  assert.equal(cancelled.status, "cancelled");
+  await lbb.evals.cancelModel(TRAINED.id);
+  assert.match(
+    seen[3]?.headers["idempotency-key"] ?? "",
+    /^evals\.cancel-model:/,
+  );
+});
+
+test("modelLogs passes the cursor on and answers the cursor of the last page too", async () => {
+  const line = (text: string) => ({
+    at: "2026-12-12T09:00:00Z",
+    level: "info",
+    source: "model",
+    text,
+  });
+  const { client: lbb, seen } = client([
+    {
+      body: {
+        object: "list",
+        data: [line("a"), line("b")],
+        has_more: true,
+        next_cursor: "c0.2",
+        status: "running",
+      },
+    },
+    {
+      body: {
+        object: "list",
+        data: [line("c")],
+        has_more: false,
+        next_cursor: "c0.3",
+        status: "done",
+      },
+    },
+  ]);
+  const first = await lbb.evals.modelLogs(TRAINED.id);
+  const second = await lbb.evals.modelLogs(TRAINED.id, {
+    cursor: first.next_cursor ?? undefined,
+  });
+  assert.equal(seen[0]?.query.get("cursor"), null);
+  assert.equal(seen[1]?.query.get("cursor"), "c0.2");
+  assert.equal(first.has_more, true);
+  assert.equal(second.has_more, false);
+  // The last page has a cursor too: a follower asks again with it.
+  assert.equal(second.next_cursor, "c0.3");
+  assert.equal(second.status, "done");
+});
+
+test("addRun keeps the params and the arm's model on the arm, beside the run", async () => {
+  const { client: lbb, seen } = client([
+    { body: { ...EXPERIMENT, arms: [...EXPERIMENT.arms, RUN_ARM] } },
+  ]);
+  await lbb.evals.experiments.boxes.addRun(
+    EXPERIMENT.id,
+    {
+      name: "rf-1",
+      run: {
+        model: "detector-a",
+        gpu: "fake-gpu-24",
+        region: "EU-RO-1",
+        max_eur: 5,
+      },
+      model: "detector-a checkpoint 3",
+      params: { imgsz: "1280" },
+    },
+    { idempotencyKey: "arm-1" },
+  );
+  assert.deepEqual(seen[0]?.body, {
+    name: "rf-1",
+    run: {
+      model: "detector-a",
+      gpu: "fake-gpu-24",
+      region: "EU-RO-1",
+      max_eur: 5,
+    },
+    model: "detector-a checkpoint 3",
+    params: { imgsz: "1280" },
+  });
+  assert.equal(seen[0]?.headers["idempotency-key"], "arm-1");
+});
+
 // A server newer than this package can write a value into an arm's status, reason
 // or format that the closed unions of the types do not name. The package checks no
 // value at run time, so the page comes back as it was sent.
