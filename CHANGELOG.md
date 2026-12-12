@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+## 0.41.0 (2026-12-12)
+
 - Models that ran outside LBB. `client.evals` has five methods for an external model (`source:
   "external"`): `startExternalModel(body)` (`POST /v1/evals/models/external`: idempotent by `name`,
   `status` `running` or `planned`, sends an idempotency key), `updateExternalModel(id, body = {})`
@@ -74,13 +76,6 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   can show a large dataset at once. Any other dataset answers `id`, `kind` and `item_count`.
   The route needs a server that has it: an older server answers 404.
 
-- `client.compute.runs({ task, status, graphId, since, until, limit, cursor })` reads every GPU
-  run of the environment (`GET /v1/compute/runs`, `ComputeRunList`): arms that run a model and
-  training runs, with their graph, status, GPU, times, hold, charge and, for a failed run, the
-  last error line of its log. `client.compute.eachRun(...)` follows `next_cursor`. `status: "live"`
-  answers at once with the run that goes now. The route needs a server that has it: an older server
-  answers 404.
-
 - Examples datasets. `client.evals.examples` has `save` (up to 50 examples in one commit), `list`,
   `all`, `get` (with `asOfCommitSeq`), `history`, `delete`, `judge` and `adjudicate`.
   `client.evals.datasets.create` takes `kind: "examples"` with a `template` (`vision.measure`,
@@ -110,6 +105,13 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   with the same key returns the same File. A test turn can import and cannot keep. A keep
   needs a server of this change, a hosted agent or Script turn and the file reclaim job in `apply`
   mode. Any other `POST /v1/files` through this client is still refused.
+
+- `client.compute.runs({ task, status, graphId, since, until, limit, cursor })` reads every GPU
+  run of the environment (`GET /v1/compute/runs`, `ComputeRunList`): arms that run a model and
+  training runs, with their graph, status, GPU, times, hold, charge and, for a failed run, the
+  last error line of its log. `client.compute.eachRun(...)` follows `next_cursor`. `status: "live"`
+  answers at once with the run that goes now. The route needs a server that has it: an older server
+  answers 404.
 
 ## 0.39.0 (2026-12-07)
 
