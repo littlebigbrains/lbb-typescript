@@ -4,6 +4,13 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- The comments of `client.evals.estimateModel`, `trainModel`, `cancelModel` and `continueModel` name what the routes
+  take. `trainModel` takes `evaluate` (`{ dataset, experiment? }`), `params`, and the limits of its `run`
+  (`max_eur` and `max_minutes`), and a key of yours as `idempotencyKey` (the client makes one when you give none).
+  `estimateModel` takes `{ recipe, datasets, gpu, region, params? }`, no `evaluate` and no limits, and sends no key.
+  `continueModel` takes `{ name, run? }`: it keeps the datasets, recipe, base and params of the model it continues.
+  Tests pin each body, the keys, the `Money` twins of an estimate and of a run, and the cursor of `modelLogs`.
+
 - The money of a GPU run names its currency. `eur_per_hour`, `max_eur`, `reserved_eur` and
   `charged_eur` hold an amount of the currency of the account's prepaid balance (`eur` with
   VAT, `usd` before tax), so on a USD account they are dollars. Each has a twin of the new type
