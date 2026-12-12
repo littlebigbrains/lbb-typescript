@@ -6,6 +6,17 @@
 import type { LbbClient, Schemas } from "./client.js";
 import type { CallOptions } from "./transport.js";
 
+/**
+ * An amount of money with its currency: the same number as a `*_eur` field of a
+ * GPU run (`max_eur`, `reserved_eur`, `charged_eur`, `eur_per_hour`), with the
+ * currency of the account's prepaid balance, `eur` (VAT included) or `usd` (tax
+ * not included). Those `*_eur` names keep their numbers; on a USD account they
+ * are dollar amounts, and `max_cost`, `reserved`, `charged` and `per_hour` say so.
+ */
+export type Money = Schemas["Money"];
+/** The currency of a `Money`: `eur` or `usd`. */
+export type MoneyCurrency = Schemas["MoneyCurrency"];
+
 /** One GPU type: its price, its memory and the stock of each region. */
 export type ComputeGpu = Schemas["ComputeGpu"];
 /** The GPU types a run can use. */
@@ -40,7 +51,9 @@ export class ComputeNamespace {
 
   /**
    * The GPU types a run can use (`GET /v1/compute/gpus`), in Europe: the id
-   * to pass as `gpu`, the memory, the price in EUR an hour with VAT, and per
+   * to pass as `gpu`, the memory, the price an hour in the currency of the
+   * account's prepaid balance (`price.eur_per_hour`, and `price.per_hour`: the
+   * same number with its currency), and per
    * region its id and the stock (`high`, `medium`, `low` or `none`). The price
    * follows the supplier's live price; an estimate
    * (`client.evals.experiments.boxes.estimate`) holds it for 5 minutes.

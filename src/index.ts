@@ -199,6 +199,8 @@ export type {
   ComputeRun,
   ComputeRunList,
   ComputeRunsQuery,
+  Money,
+  MoneyCurrency,
 } from "./compute.js";
 export type {
   EvalBoxArmLogs,
