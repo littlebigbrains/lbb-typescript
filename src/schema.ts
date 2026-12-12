@@ -335,7 +335,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The GPU types a run can use, in Europe: id, name, memory, the live price in EUR an hour with VAT, whether any region has stock, and per region the stock (`high`, `medium`, `low` or `none`). The price is the live price of the GPU times the service's markup and moves with it; an estimate holds it for 5 minutes. 409 `run_not_enabled` when the server runs no GPU runs; 503 `run_unavailable` when the catalog cannot be read */
+        /** The GPU types a run can use, in Europe: id, name, memory, the live price an hour in the currency of the account's prepaid balance (`price.eur_per_hour`; `price.per_hour` is the same number with its currency), whether any region has stock, and per region the stock (`high`, `medium`, `low` or `none`). The price is the live price of the GPU times the service's markup and moves with it; an estimate holds it for 5 minutes. 409 `run_not_enabled` when the server runs no GPU runs; 503 `run_unavailable` when the catalog cannot be read */
         get: operations["get_v1_compute_gpus"];
         put?: never;
         post?: never;
@@ -352,7 +352,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every GPU run of the environment, of both tasks (`detect`: an arm of a box experiment that runs a model; `train`: a model's training run), one page over many graphs. A row holds the task, the id (`mdl_…` or `run_…`), the name, the graph, the status and reason, for a failed run `error` (the last error line of its log), the model or recipe, the experiment (an arm) or the evaluations (a training run), the GPU, the region, `created`, `started`, `ended`, `gpu_seconds`, the limit, the hold and the charge (in the currency of the account's prepaid balance) and `progress` (`steps` or `images`). The pages follow the graphs in the order of their ids, and a graph's rows come newest first. A page reads at most 50 graphs, 8 at a time, each within 4 s and the page within 12 s, and at most 200 run records of one kind from a graph. A graph that fails or does not answer in time, a graph with a record this server cannot read and a graph with more records than a page reads are named in `incomplete`, and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. `status=live` reads the environment's two slots instead of the graphs and answers at most two rows. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used. 409 `run_not_enabled` when the server runs no GPU runs */
+        /** Every GPU run of the environment, of both tasks (`detect`: an arm of a box experiment that runs a model; `train`: a model's training run), one page over many graphs. A row holds the task, the id (`mdl_…` or `run_…`), the name, the graph, the status and reason, for a failed run `error` (the last error line of its log), the model or recipe, the experiment (an arm) or the evaluations (a training run), the GPU, the region, `created`, `started`, `ended`, `gpu_seconds`, the limit, the hold and the charge (`max_eur`, `reserved_eur`, `charged_eur`, in the currency of the account's prepaid balance; `max_cost`, `reserved` and `charged` are the same amounts with their currency) and `progress` (`steps` or `images`). The pages follow the graphs in the order of their ids, and a graph's rows come newest first. A page reads at most 50 graphs, 8 at a time, each within 4 s and the page within 12 s, and at most 200 run records of one kind from a graph. A graph that fails or does not answer in time, a graph with a record this server cannot read and a graph with more records than a page reads are named in `incomplete`, and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. `status=live` reads the environment's two slots instead of the graphs and answers at most two rows. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used. 409 `run_not_enabled` when the server runs no GPU runs */
         get: operations["get_v1_compute_runs"];
         put?: never;
         post?: never;
@@ -925,7 +925,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What a run of a model on a dataset would take and cost: the seconds the GPU is held (start-up is billed), a quote that locks the price for 5 minutes (a run created in that time with the same GPU and region is billed at it), and `max_eur`, the most a run with the default limits charges. It writes no run and reserves nothing. Refusals: 403 `run_plan_unavailable`, 409 `run_gpu_unavailable` (no stock in the region, or no such GPU or region), 400 for a model the GPU is too small for */
+        /** What a run of a model on a dataset would take and cost: the seconds the GPU is held (start-up is billed), a quote that locks the price for 5 minutes (a run created in that time with the same GPU and region is billed at it), and `max_eur`, the most a run with the default limits charges (`max_cost` is the same amount with its currency). It writes no run and reserves nothing. Refusals: 403 `run_plan_unavailable`, 409 `run_gpu_unavailable` (no stock in the region, or no such GPU or region), 400 for a model the GPU is too small for */
         post: operations["post_v1_evals_experiments_boxes_estimate"];
         delete?: never;
         options?: never;
@@ -1167,7 +1167,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What a training run would take and cost: the seconds the GPU is held (start-up, staging of the images, the steps and the upload; start-up seconds are billed), a quote that locks the price for 5 minutes, and `max_eur`, the most a run with the default limits charges. The step count comes from the recipe's params `steps`, or `epochs` x `samples_per_epoch` / (`batch` x `accum`). It writes no run and reserves nothing. Refusals: 403 `run_plan_unavailable`, 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 for a recipe the GPU is too small for */
+        /** What a training run would take and cost: the seconds the GPU is held (start-up, staging of the images, the steps and the upload; start-up seconds are billed), a quote that locks the price for 5 minutes, and `max_eur`, the most a run with the default limits charges (`max_cost` is the same amount with its currency). The step count comes from the recipe's params `steps`, or `epochs` x `samples_per_epoch` / (`batch` x `accum`). It writes no run and reserves nothing. Refusals: 403 `run_plan_unavailable`, 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 for a recipe the GPU is too small for */
         post: operations["post_v1_evals_models_estimate"];
         delete?: never;
         options?: never;
@@ -6459,15 +6459,19 @@ export interface components {
             /** @description `list`. */
             object: string;
         };
-        /** @description The price of a GPU, with VAT. */
+        /** @description The price of a GPU. */
         ComputePrice: {
             /**
              * Format: double
-             * @description EUR an hour, VAT included. The live price of the GPU times the
-             *     service's markup, in euro, rounded to 4 decimals. It moves with the live
-             *     price; a quote (`POST …/boxes/estimate`) holds it for 5 minutes.
+             * @description An hour of the GPU, in the currency of the account's prepaid balance:
+             *     euros with VAT included, or US dollars with tax not included. The live
+             *     price of the GPU times the service's markup, rounded to 4 decimals. The
+             *     name says EUR and stays for the clients that read it: `per_hour` is the
+             *     same number with its currency. It moves with the live price; a quote
+             *     (`POST …/boxes/estimate`) holds it for 5 minutes.
              */
             eur_per_hour: number;
+            per_hour?: null | components["schemas"]["Money"];
         };
         /** @description A region a GPU type is offered in. */
         ComputeRegion: {
@@ -6479,6 +6483,7 @@ export interface components {
         };
         /** @description One GPU run of the environment. */
         ComputeRun: {
+            charged?: null | components["schemas"]["Money"];
             /**
              * Format: double
              * @description Set when the run ends.
@@ -6515,10 +6520,14 @@ export interface components {
             graph_id: string;
             /** @description `mdl_…` for a training run (the model's id), `run_…` for an arm. */
             id: string;
+            max_cost?: null | components["schemas"]["Money"];
             /**
              * Format: double
              * @description The limit, the hold and the charge, in the currency of the account's
-             *     prepaid balance (the names say EUR as on the run routes).
+             *     prepaid balance (euros with VAT included, or US dollars with tax not
+             *     included). The names say EUR as on the run routes and stay for the
+             *     clients that read them: `max_cost`, `reserved` and `charged` are the same
+             *     numbers with their currency.
              */
             max_eur: number;
             /** @description `detect`: the model the arm runs, a catalog id or a trained model's id. */
@@ -6530,6 +6539,7 @@ export interface components {
             /** @description `train`: the recipe. */
             recipe?: string | null;
             region: string;
+            reserved?: null | components["schemas"]["Money"];
             /** Format: double */
             reserved_eur: number;
             /** @description When the GPU was asked for, RFC 3339. */
@@ -8649,10 +8659,12 @@ export interface components {
         };
         /** @description The run of an arm: what it was asked to do and what it cost. */
         EvalBoxRun: {
+            charged?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description What the run charged, EUR with VAT, at most `reserved_eur`. Set when
-             *     the run ends.
+             * @description What the run charged, in the currency of the prepaid balance, at most
+             *     `reserved_eur`. Set when the run ends. `charged` is the same number with
+             *     its currency.
              */
             charged_eur?: number | null;
             /** @description When the run ended, RFC 3339. */
@@ -8664,9 +8676,13 @@ export interface components {
              *     run ends.
              */
             gpu_seconds?: number | null;
+            max_cost?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description The run's limits.
+             * @description The most the run can charge, in the currency of the account's prepaid
+             *     balance (euros with VAT included, or US dollars with tax not included).
+             *     The name says EUR and stays for the clients that read it: `max_cost` is
+             *     the same number with its currency.
              */
             max_eur: number;
             /** Format: int32 */
@@ -8676,9 +8692,11 @@ export interface components {
             /** @description The price the run is billed at, fixed when the run was created. */
             quote: components["schemas"]["EvalRunQuote"];
             region: string;
+            reserved?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description What the run holds back from the prepaid balance, EUR with VAT.
+             * @description What the run holds back from the prepaid balance, in the currency of
+             *     that balance. `reserved` is the same number with its currency.
              */
             reserved_eur: number;
             /** @description When the GPU was asked for, RFC 3339. */
@@ -8686,10 +8704,14 @@ export interface components {
         };
         /** @description The estimate of a run. */
         EvalBoxRunEstimate: {
+            max_cost?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description The most a run with the default limits charges, in EUR with VAT: what
-             *     it reserves from the prepaid balance.
+             * @description The most a run with the default limits charges: what it reserves from
+             *     the prepaid balance, in the currency of that balance (euros with VAT
+             *     included, or US dollars with tax not included). The name says EUR and
+             *     stays for the clients that read it: `max_cost` is the same number with
+             *     its currency.
              */
             max_eur: number;
             quote: components["schemas"]["EvalRunQuote"];
@@ -8727,9 +8749,11 @@ export interface components {
             gpu: string;
             /**
              * Format: double
-             * @description The most the run can charge, in EUR with VAT, more than 0 and at most
-             *     1,000, two decimals. The same amount is reserved from the prepaid
-             *     balance, and the run stops when its cost reaches it. Default 10.
+             * @description The most the run can charge, more than 0 and at most 1,000, two
+             *     decimals, in the currency of the account's prepaid balance (euros with
+             *     VAT included, or US dollars with tax not included). The same amount is
+             *     reserved from the prepaid balance, and the run stops when its cost
+             *     reaches it. Default 10.
              */
             max_eur?: number | null;
             /**
@@ -10530,10 +10554,14 @@ export interface components {
         };
         /** @description The estimate of a training run. */
         EvalModelEstimate: {
+            max_cost?: null | components["schemas"]["Money"];
             /**
              * Format: double
              * @description The most a run with the default limits charges: what it reserves from the
-             *     prepaid balance.
+             *     prepaid balance, in the currency of that balance (euros with VAT
+             *     included, or US dollars with tax not included). The name says EUR and
+             *     stays for the clients that read it: `max_cost` is the same number with
+             *     its currency.
              */
             max_eur: number;
             quote: components["schemas"]["EvalRunQuote"];
@@ -10633,9 +10661,12 @@ export interface components {
              * @description The pods the run used (1 to 3).
              */
             attempts: number;
+            charged?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description What the run charged, at most `reserved_eur`. Set when the run ends.
+             * @description What the run charged, in the currency of the prepaid balance, at most
+             *     `reserved_eur`. Set when the run ends. `charged` is the same number with
+             *     its currency.
              */
             charged_eur?: number | null;
             /** @description When the run ended, RFC 3339. */
@@ -10646,9 +10677,13 @@ export interface components {
              * @description How long the GPUs were held in all, in seconds, start-up included.
              */
             gpu_seconds?: number | null;
+            max_cost?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description The run's limits.
+             * @description The most the run can charge, in the currency of the account's prepaid
+             *     balance (euros with VAT included, or US dollars with tax not included).
+             *     The name says EUR and stays for the clients that read it: `max_cost` is
+             *     the same number with its currency.
              */
             max_eur: number;
             /** Format: int32 */
@@ -10657,9 +10692,12 @@ export interface components {
             /** @description The price the run is billed at, fixed when the run was created. */
             quote: components["schemas"]["EvalRunQuote"];
             region: string;
+            reserved?: null | components["schemas"]["Money"];
             /**
              * Format: double
-             * @description What the run holds back from the prepaid balance, for all its pods.
+             * @description What the run holds back from the prepaid balance, for all its pods, in
+             *     the currency of that balance. `reserved` is the same number with its
+             *     currency.
              */
             reserved_eur: number;
             /** @description When the first pod was asked for, RFC 3339. */
@@ -10671,9 +10709,10 @@ export interface components {
             gpu: string;
             /**
              * Format: double
-             * @description The most the run can charge for all its pods, in EUR with VAT, more
-             *     than 0 and at most 1,000, two decimals. The same amount is reserved from
-             *     the prepaid balance. Default 10.
+             * @description The most the run can charge for all its pods, more than 0 and at most
+             *     1,000, two decimals, in the currency of the account's prepaid balance
+             *     (euros with VAT included, or US dollars with tax not included). The same
+             *     amount is reserved from the prepaid balance. Default 10.
              */
             max_eur?: number | null;
             /**
@@ -11042,7 +11081,10 @@ export interface components {
         EvalRunQuote: {
             /**
              * Format: double
-             * @description EUR an hour, VAT included.
+             * @description An hour of the GPU, in the currency of the account's prepaid balance
+             *     (euros with VAT included, or US dollars with tax not included). The
+             *     name says EUR and stays for the clients that read it: `per_hour` is the
+             *     same number with its currency.
              */
             eur_per_hour: number;
             /**
@@ -11050,6 +11092,7 @@ export interface components {
              *     by then is billed at it, and the run keeps it.
              */
             locked_until: string;
+            per_hour?: null | components["schemas"]["Money"];
         };
         EvalRunResponse: {
             results: components["schemas"]["EvalResults"];
@@ -16574,6 +16617,23 @@ export interface components {
          * @enum {string}
          */
         ModelUse: "extract" | "decide" | "embed";
+        /** @description An amount of money with its currency. */
+        Money: {
+            /**
+             * Format: double
+             * @description The amount in whole units of `currency` (euros or dollars, not cents),
+             *     the same number as the `*_eur` field it comes with.
+             */
+            amount: number;
+            currency: components["schemas"]["MoneyCurrency"];
+        };
+        /**
+         * @description The currency of an amount: the currency of the account's prepaid balance. The
+         *     currency of a balance is fixed when it is first used, so the currency of the
+         *     amounts of an account never changes.
+         * @enum {string}
+         */
+        MoneyCurrency: "eur" | "usd";
         /**
          * @description Whether entity names look like natural language (embeddings will carry) or
          *     opaque identifiers (a hash/lexical approach fits better).

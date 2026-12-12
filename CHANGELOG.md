@@ -4,6 +4,15 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- The money of a GPU run names its currency. `eur_per_hour`, `max_eur`, `reserved_eur` and
+  `charged_eur` hold an amount of the currency of the account's prepaid balance (`eur` with
+  VAT, `usd` before tax), so on a USD account they are dollars. Each has a twin of the new type
+  `Money` (`{ amount, currency }`, `MoneyCurrency` is `"eur" | "usd"`): `price.per_hour` of a GPU,
+  `quote.per_hour`, `max_cost` of an estimate, of a run (`EvalBoxRun`, `EvalModelRun`) and of a row
+  of `client.compute.runs`, and `reserved` and `charged` of a run. The old fields keep their numbers.
+  The twins are optional: an older server, or a reply that could not read the currency in time,
+  leaves them out. `details.currency` of a GPU `402 balance_insufficient` names the currency too.
+
 - `client.evals.datasets.summary(id)` reads a dataset's counts without its items
   (`GET /v1/evals/datasets/summary`, `EvalDatasetSummary`). A `boxes` dataset in the graph
   answers `item_count`, `status` (`{ todo, done, skipped }`), `boxes` and `labels`

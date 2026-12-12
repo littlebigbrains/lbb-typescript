@@ -200,7 +200,8 @@ export class EvalBoxExperimentsNamespace {
    * (`POST …/boxes/estimate`): `seconds` (start-up is billed), a `quote` that
    * locks the price for 5 minutes (a run created in that time with the same GPU
    * and region is billed at it), and `max_eur`, the most a run with the default
-   * limits charges. It writes no run and holds nothing. `403
+   * limits charges (`max_cost`: the same amount with its currency, as the
+   * `quote.per_hour` is the price). It writes no run and holds nothing. `403
    * run_plan_unavailable` without the Pro plan, `409 run_gpu_unavailable` when
    * the region has no stock. Any `boxes` dataset can run.
    */
@@ -219,8 +220,9 @@ export class EvalBoxExperimentsNamespace {
    * `run`). The run uploads its own predictions, and the arm is scored when
    * its `status` is `done`. `run.model` is a model of
    * `client.evals.runModels()`; `run.gpu` and `run.region` come from
-   * `client.compute.gpus()`. `max_eur` (default 10, more than 0, two decimals)
-   * and `max_minutes` (default 120, at most 720) limit it: the run holds what
+   * `client.compute.gpus()`. `max_eur` (default 10, more than 0, two decimals,
+   * in the currency of the account's prepaid balance) and `max_minutes`
+   * (default 120, at most 720) limit it: the run holds what
    * it can charge from the prepaid balance and stops at either. The name of
    * the arm uses letters, digits and `. _ : @ -`. One run at a time per
    * environment: `402 balance_insufficient`, `403 run_plan_unavailable`,

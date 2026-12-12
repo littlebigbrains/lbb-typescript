@@ -675,8 +675,8 @@ export class EvalsNamespace {
   /**
    * What a training run would take and cost (`POST /v1/evals/models/estimate`):
    * the seconds the GPU is held, a quote that holds its price for 5 minutes and
-   * `max_eur`, the most a run with the default limits charges. It writes
-   * nothing and reserves nothing.
+   * `max_eur`, the most a run with the default limits charges (`max_cost`: the
+   * same amount with its currency). It writes nothing and reserves nothing.
    */
   estimateModel(
     body: Schemas["EvalModelEstimateRequest"],

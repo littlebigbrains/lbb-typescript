@@ -104,3 +104,36 @@ test("eachRun follows next_cursor and yields every run", async () => {
   assert.equal(rows[1]?.error, "no weights");
   assert.equal(rows[1]?.evaluations?.[0]?.experiment, "exp_eval");
 });
+
+test("a row names the currency of its money, and a row of an older server has no such field", async () => {
+  const usd = {
+    ...ARM,
+    charged_eur: 0.12,
+    max_cost: { amount: 5, currency: "usd" },
+    reserved: { amount: 1.43, currency: "usd" },
+    charged: { amount: 0.12, currency: "usd" },
+  };
+  const client = new LbbClient({
+    baseUrl: "http://localhost:7400",
+    graph: "main",
+    maxRetries: 0,
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          object: "list",
+          data: [usd, ARM],
+          has_more: false,
+          incomplete: [],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  });
+  const page = await client.compute.runs();
+  const [row, bare] = page.data;
+  // `max_eur` keeps its number; on a USD account it is a dollar amount, and `max_cost` says so.
+  assert.equal(row?.max_eur, 5);
+  assert.deepEqual(row?.max_cost, { amount: 5, currency: "usd" });
+  assert.equal(row?.reserved?.currency, "usd");
+  assert.equal(row?.charged?.amount, 0.12);
+  assert.equal(bare?.max_cost, undefined);
+});
