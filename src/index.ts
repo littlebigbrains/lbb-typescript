@@ -232,6 +232,19 @@ export type {
   EvalRunModel,
   EvalRunModelList,
 } from "./eval-experiments.js";
+export { syncModelJournal } from "./model-run.js";
+export type {
+  ModelJournalCall,
+  ModelJournalHeader,
+  ModelJournalLine,
+  ModelJournalSyncResult,
+  ModelRun,
+  ModelRunFinishOptions,
+  ModelRunLogOptions,
+  ModelRunOptions,
+  ModelRunParamsOptions,
+  ModelRunStatus,
+} from "./model-run.js";
 export type {
   WorkflowRunInput,
   WorkflowRunResultCounts,

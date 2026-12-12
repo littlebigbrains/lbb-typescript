@@ -1113,7 +1113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs */
+        /** The models the operator lets people run on a GPU: id, name, task (`detect`), the GPU memory it needs and the contract version it speaks. With training on, it also lists the operator's recipes (task `train`, contract 2, `runs_with` the model that runs what a recipe trains) and the models this graph trained (`source` `trained`, `status`, `runs_with`), the newest first, then the models that ran outside LBB (`source` `external`, task `external`, `status` of `planned`, `running`, `done`, `failed` or `stopped`), the newest first. An entry of the operator's catalog has no `source` and no `status`. 409 `run_not_enabled` when the server runs no GPU runs */
         get: operations["get_v1_evals_models"];
         put?: never;
         /** Train a model: a recipe of `GET /v1/evals/models` on `boxes` datasets, on a rented GPU. The datasets are read into one manifest file of the graph, the run holds its most from the prepaid balance for all its pods, and the pod is asked for in this request. The name is one model in a graph: the same request again answers the model as it stands and holds nothing twice. Refusals: 402 `balance_insufficient`, 403 `run_plan_unavailable`, 409 `run_in_progress` (one GPU run at a time per environment, across detect and training), 409 `run_gpu_unavailable`, 400 `train_recipe_param`, 400 `train_items_limit`, 409 `run_not_enabled` when training is off */
@@ -1175,6 +1175,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/models/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a model that ran outside LBB (`source` `external`), or resume it: a training on any GPU logs into LBB and becomes a model with the same id rule, page and lineage as a model LBB trained. The body names the model and its factors: `base` (`name`, `revision`, `family`, `params`), `method`, `params` (strings, at most 200; a parameter does not change once logged), `seed`, `datasets` (`dataset`, `release`, `role`, `weight`, `rows`), `reward` functions, `code` (`commit`, `dirty`, `command`), `compute` (`supplier`, `gpu`, `count`, `region`), its intent (`parent`, `control`, `factor_declared`, `hypothesis`, `group`, `tags`, `notes`) and a `status` of `running` (default) or `planned`. The name is one model in a graph: the same request again answers the model as it stands, a start of a `planned` model with `running` activates it, and a start with another value of a logged param is 409 `param_conflict`. A name that a trained model holds is 409 `model_source_conflict`. Takes `Idempotency-Key`. The facts of the model are written to the graph (`Model`, `ModelParam`, `RewardUse`, `TrainingUse`) */
+        post: operations["post_v1_evals_models_external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/external/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an external model with `done`, `failed` or `stopped`, with its final figures, its cost as the caller reports it and its last outputs. The server writes the one curve File of the model's metrics (`<model>.metrics.jsonl`), drops the live chunks and writes the model's facts. A repeat with the same status answers the model as it stands; another status is 409 `model_finished` */
+        post: operations["post_v1_evals_models_external_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/external/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add to a running external model: params (409 `param_conflict` for a key already logged with another value), tags, notes, outputs (Files of the graph by SHA-256 of kind `weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`, `code` or `other`, or an object outside LBB with its `uri` and SHA-256), figures and the step reached. A body with no field is a heartbeat: a running model that sends none for 24 hours shows `stopped` with `stopped_reason` `no_heartbeat`. 409 `model_finished` when the model has ended. Answers the model */
+        post: operations["post_v1_evals_models_external_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/models/get": {
         parameters: {
             query?: never;
@@ -1182,7 +1233,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A model this graph trained, with the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off */
+        /** A model of this graph: one it trained, or one that ran outside LBB (`source` `external`, with its record of factors, intent and decision and no GPU hold). For a trained model, the live state of its training run: status and reason, the run (GPU, quote, limits, hold, charge, pods used, progress), the recipe, the base, the datasets it used, the params after defaults, the figures and the files it made (by SHA-256). 400 when `id` is not a model id, 404 when the graph has no such model, 409 `run_not_enabled` when training is off and the model is not an external one */
         get: operations["get_v1_evals_models_get"];
         put?: never;
         post?: never;
@@ -1203,6 +1254,40 @@ export interface paths {
         get: operations["get_v1_evals_models_logs"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A batch of metric points of a running external model: at most 1,000, each `{step, name, value, at?, context?}` with a name of `[a-z0-9_./-]`, 1 to 100 characters. A point sent twice (the same step, name and context) is kept once, the later value winning. A model holds at most 1,000 names, 1,000,000 points and 1,000 batches (400 `metric_points_limit`). 409 `model_finished` when the model has ended. Answers how many points were written, how many were already held and the totals */
+        post: operations["post_v1_evals_models_metrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The intent and the decision about an external model: the hypothesis (at most 2,000 characters), the decision (`keep`, `drop` or `park`) with its note, tags to add and the notes. A field not sent is not changed. The facts of the model are written again in the same scope, and the graph keeps the history. Answers the model */
+        post: operations["post_v1_evals_models_note"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10307,6 +10392,155 @@ export interface components {
             created: string;
             name: string;
         };
+        /** @description The base of an external model. */
+        EvalExternalBase: {
+            /** @description Its family (`qwen3-vl`). */
+            family?: string | null;
+            /** @description The name of the base weights (`Qwen/Qwen3-VL-8B-Instruct`). */
+            name: string;
+            /**
+             * Format: int64
+             * @description Its parameter count.
+             */
+            params?: number | null;
+            /** @description Its revision (a commit of the weights repository, or a version). */
+            revision?: string | null;
+            /** @description The SHA-256 of the base weights, when known. */
+            sha256?: string | null;
+        };
+        /** @description What an external model's training cost, as the caller reports it. */
+        EvalExternalCost: {
+            /**
+             * Format: double
+             * @description In whole units of `currency`, 0 or more.
+             */
+            amount: number;
+            currency: components["schemas"]["MoneyCurrency"];
+            /** @description `reported` (default) or `unknown`. */
+            source?: string | null;
+        };
+        /** @description A dataset an external model used. */
+        EvalExternalDataset: {
+            /** @description A dataset of this graph (`ds_…`). */
+            dataset: string;
+            /** @description The frozen version of it the run used (`rel_…`). */
+            release?: string | null;
+            /** @description `train` or `val`. */
+            role: string;
+            /**
+             * Format: int32
+             * @description The rows of it the run used.
+             */
+            rows?: number | null;
+            /**
+             * Format: double
+             * @description Its share of the training mix, more than 0.
+             */
+            weight?: number | null;
+        };
+        /** @description The figures of an external model's training. A figure not stated is absent. */
+        EvalExternalFigures: {
+            /** Format: double */
+            epochs?: number | null;
+            /** Format: int64 */
+            images_seen?: number | null;
+            /** Format: int64 */
+            steps_done?: number | null;
+            /** Format: int64 */
+            steps_planned?: number | null;
+            /** Format: int64 */
+            train_seconds?: number | null;
+        };
+        /**
+         * @description `POST /v1/evals/models/external/finish?id=`: end the model. The server writes
+         *     the one curve File of its metrics and drops the chunks. A repeat with the same
+         *     status answers the model as it stands.
+         */
+        EvalExternalModelFinishRequest: {
+            cost?: null | components["schemas"]["EvalExternalCost"];
+            figures?: null | components["schemas"]["EvalExternalFigures"];
+            non_semantic?: string[];
+            outputs?: components["schemas"]["EvalModelOutputFile"][];
+            /** @description Params to add, as `update` does. */
+            params?: {
+                [key: string]: string;
+            };
+            /** @description `done`, `failed` or `stopped`. */
+            status: components["schemas"]["EvalModelStatus"];
+        };
+        /**
+         * @description `POST /v1/evals/models/external`: start an external model, or resume it. The
+         *     name is one model in a graph: the same name is the same model.
+         */
+        EvalExternalModelStartRequest: {
+            architecture?: string | null;
+            base?: null | components["schemas"]["EvalExternalBase"];
+            code?: null | components["schemas"]["EvalModelCode"];
+            compute?: null | components["schemas"]["EvalModelCompute"];
+            /**
+             * @description The model this one is meant to differ from: an id or a name of this
+             *     graph.
+             */
+            control?: string | null;
+            datasets?: components["schemas"]["EvalExternalDataset"][];
+            /** @description The factor families the author means to change against the control. */
+            factor_declared?: string[];
+            group?: string | null;
+            hypothesis?: string | null;
+            /** @description The method, lower case: `fine-tune`, `lora`, `sft`, `dpo`, `grpo`, … */
+            method?: string | null;
+            /** @description The model's name: letters, digits and `. _ : @ -`, as for a trained model. */
+            name: string;
+            /** @description The keys of `params` that do not change what the model is. */
+            non_semantic?: string[];
+            notes?: string | null;
+            /**
+             * @description The parameters, as strings, at most 200. A parameter does not change once
+             *     it is logged (409 `param_conflict`).
+             */
+            params?: {
+                [key: string]: string;
+            };
+            parent?: null | components["schemas"]["EvalExternalParent"];
+            reward?: components["schemas"]["EvalModelReward"][];
+            /** Format: int64 */
+            seed?: number | null;
+            status?: null | components["schemas"]["EvalModelStatus"];
+            tags?: string[];
+        };
+        /**
+         * @description `POST /v1/evals/models/external/update?id=`: add to a running model. Every
+         *     field is optional; a body with none is a heartbeat.
+         */
+        EvalExternalModelUpdateRequest: {
+            figures?: null | components["schemas"]["EvalExternalFigures"];
+            non_semantic?: string[];
+            /** @description Replaces the model's notes. */
+            notes?: string | null;
+            /** @description Outputs to name: Files of the graph by SHA-256, or objects outside LBB. */
+            outputs?: components["schemas"]["EvalModelOutputFile"][];
+            /**
+             * @description Parameters to add. A key already logged with another value is 409
+             *     `param_conflict`; with the same value it changes nothing.
+             */
+            params?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: int64
+             * @description The step the script has reached.
+             */
+            step?: number | null;
+            /** @description Tags to add. */
+            tags?: string[];
+        };
+        /** @description The parent of an external model: a model by id or by name in the same graph. */
+        EvalExternalParent: {
+            /** @description The parent's id (`mdl_…`) or its name. */
+            model: string;
+            /** @description `finetuned_from` or `continued_from`. Default `finetuned_from`. */
+            relation?: string | null;
+        };
         /**
          * @description The answer that gave a label: its kind, the test (`wtest_…`) or review
          *     item (`rev_…`) it was given on, and the time of the answer.
@@ -10428,6 +10662,27 @@ export interface components {
          * @enum {string}
          */
         EvalLabelSource: "explicit" | "implicit" | "judge";
+        /** @description One point of a metric curve. */
+        EvalMetricPoint: {
+            /**
+             * Format: int64
+             * @description When the point was logged, in milliseconds since the Unix epoch.
+             */
+            at?: number | null;
+            /**
+             * @description What the point is about (`split`, `release`), at most 8 pairs of strings.
+             *     A point is one per step, name and context.
+             */
+            context?: {
+                [key: string]: string;
+            };
+            /** @description `[a-z0-9_./-]`, 1 to 100 characters (`train/loss`, `reward/mean`). */
+            name: string;
+            /** Format: int64 */
+            step: number;
+            /** Format: double */
+            value: number;
+        };
         /**
          * @description Where evals run. `Off` records traces and goldens but never runs them on
          *     its own; `Advisory` runs them on demand and on the periodic tick. A
@@ -10435,17 +10690,65 @@ export interface components {
          * @enum {string}
          */
         EvalMode: "off" | "advisory";
-        /** @description A trained model: its training run, as the API shows it. */
+        /**
+         * @description A model, as the API shows it: a trained model is its training run, and a
+         *     model that ran outside LBB (`source` `external`) is its live record. Both
+         *     have the same shape. An external model has no recipe, no GPU hold and no
+         *     manifest: `task` is `external`, `recipe` is empty and `run` shows what the
+         *     caller said of the compute with no price and no limit. The fields after
+         *     `created_by` are the record of the model's factors and its intent
+         *     (experiment tracking); a model of an older release has none of them.
+         */
         EvalModel: {
+            /** @description The architecture (`rf-detr-large`, `qwen3-vl+lora`). */
+            architecture?: string | null;
             base: components["schemas"]["EvalModelBase"];
+            code?: null | components["schemas"]["EvalModelCode"];
+            compute?: null | components["schemas"]["EvalModelCompute"];
+            control?: null | components["schemas"]["EvalModelRef"];
+            cost?: null | components["schemas"]["EvalModelCost"];
             /** @description RFC 3339. */
             created: string;
             created_by?: string | null;
             datasets: components["schemas"]["EvalModelDataset"][];
+            /** @description RFC 3339. */
+            decided_at?: string | null;
+            decision?: null | components["schemas"]["EvalModelDecision"];
+            decision_note?: string | null;
+            /**
+             * @description The factor families the author means to change against the control
+             *     (`data`, `base`, `method`, `params`, `seed`, `code`, `compute`).
+             */
+            factor_declared?: string[];
+            /**
+             * @description The blake3 of the model's canonical factors (data, base, method, reward,
+             *     semantic params, seed), and the same without the seed: two models with
+             *     the same second digest are one seed group.
+             */
+            factor_digest?: string | null;
+            factor_digest_noseed?: string | null;
+            /** @description Where each known field of a backfilled model came from. */
+            field_sources?: {
+                [key: string]: string;
+            };
             figures: components["schemas"]["EvalModelFigures"];
+            /** @description A series the model belongs to (`reader-grpo`). */
+            group?: string | null;
+            /** @description The last time an external model's script was heard from, RFC 3339. */
+            heartbeat?: string | null;
+            /** @description What the author expects, at most 2,000 characters. */
+            hypothesis?: string | null;
             /** @description `mdl_` and 24 hex characters. */
             id: string;
+            /** @description The method: `fine-tune`, `lora`, `grpo`, `sft`, `dpo`, … (lower case). */
+            method?: string | null;
             name: string;
+            /**
+             * @description The keys of `params` that do not change what the model is
+             *     (`save_steps`, a worker count): they stay out of the factor digest.
+             */
+            non_semantic?: string[];
+            notes?: string | null;
             /** @description `eval_model`. */
             object: string;
             outputs: components["schemas"]["EvalModelOutputs"];
@@ -10453,28 +10756,88 @@ export interface components {
             params?: {
                 [key: string]: string;
             };
+            parent?: null | components["schemas"]["EvalModelParent"];
             reason?: null | components["schemas"]["EvalBoxArmReason"];
             /** @description The recipe that trained it. */
             recipe: string;
+            /**
+             * @description `lbb_run` (LBB trained it), `external_live` (logged while it ran) or
+             *     `external_backfill` (imported afterwards).
+             */
+            record_source?: string | null;
+            /** @description The reward functions of a reinforcement-learning model. */
+            reward?: components["schemas"]["EvalModelReward"][];
             run: components["schemas"]["EvalModelRun"];
             /** @description The detect model that runs the weights. */
             runs_with?: string | null;
-            /** @description `trained`. */
+            /** @description `trained` or `external`. */
             source: string;
             status: components["schemas"]["EvalModelStatus"];
-            /** @description `detect`: the task of the model that runs the weights. */
+            /**
+             * @description Why an external model shows `stopped` with no `finish`: `no_heartbeat`
+             *     (24 hours with no heartbeat).
+             */
+            stopped_reason?: string | null;
+            /** @description Keywords, at most 20. */
+            tags?: string[];
+            /**
+             * @description `detect`: the task of the model that runs the weights. `external` for a
+             *     model that ran outside LBB.
+             */
             task: string;
+            /** @description Fields the record does not know (a backfilled model). */
+            unknown?: string[];
         };
         /** @description Where a model started: the recipe's base weights, or a trained model. */
         EvalModelBase: {
+            /** @description A model that ran outside LBB: the family of the base (`qwen3-vl`). */
+            family?: string | null;
             /** @description `recipe` (the recipe's base weights) or `model` (a trained model). */
             kind: string;
             /** @description The trained model it continues (`mdl_…`). */
             model?: string | null;
             /** @description The name of the recipe's base weights. */
             name?: string | null;
+            /**
+             * Format: int64
+             * @description A model that ran outside LBB: the parameter count of the base.
+             */
+            params?: number | null;
+            /**
+             * @description A model that ran outside LBB (`kind` `external`): the revision of the
+             *     base weights, as the caller states it.
+             */
+            revision?: string | null;
             /** @description The SHA-256 of the base weights. */
             sha256?: string | null;
+        };
+        /**
+         * @description The code that made a model. LBB never uploads code unless the caller logs it
+         *     as an output of kind `code`.
+         */
+        EvalModelCode: {
+            /** @description The command line. */
+            command?: string | null;
+            /** @description The commit. */
+            commit?: string | null;
+            /** @description The digest of the diff of a dirty tree. */
+            diff_digest?: string | null;
+            /** @description The digest of the code tree, when there is no git. */
+            digest?: string | null;
+            /** @description The working tree had changes that the commit does not hold. */
+            dirty?: boolean | null;
+        };
+        /** @description Where a model was trained. */
+        EvalModelCompute: {
+            /**
+             * Format: int32
+             * @description How many GPUs.
+             */
+            count?: number | null;
+            gpu?: string | null;
+            region?: string | null;
+            /** @description `runpod`, `local`, `lbb`, … */
+            supplier?: string | null;
         };
         /**
          * @description `POST /v1/evals/models/continue?id=`: a new model that starts from the last
@@ -10486,6 +10849,17 @@ export interface components {
             /** @description The new model's name, as for a create. */
             name: string;
             run?: null | components["schemas"]["EvalModelRunRequest"];
+        };
+        /** @description What a training cost. */
+        EvalModelCost: {
+            /**
+             * Format: double
+             * @description In whole units of `currency`, not cents.
+             */
+            amount: number;
+            currency: components["schemas"]["MoneyCurrency"];
+            /** @description `charged` (LBB charged it), `reported` (the caller said it) or `unknown`. */
+            source: string;
         };
         /** @description `POST /v1/evals/models`: train a model. */
         EvalModelCreateRequest: {
@@ -10523,11 +10897,17 @@ export interface components {
             id: string;
             /**
              * Format: int32
-             * @description The items of the dataset that the manifest holds.
+             * @description The items of the dataset that the manifest holds. A model that ran
+             *     outside LBB says `rows` when it logged its data: 0 when it did not.
              */
             items: number;
             /** @description The dataset's name when the run was made. */
             name?: string | null;
+            /**
+             * @description A model that ran outside LBB: the frozen version of the dataset it used
+             *     (`rel_…`), when it named one.
+             */
+            release?: string | null;
             /** @description `train` or `val`. */
             role: string;
             /**
@@ -10552,6 +10932,11 @@ export interface components {
              */
             weight?: number | null;
         };
+        /**
+         * @description The owner's decision about a model.
+         * @enum {string}
+         */
+        EvalModelDecision: "keep" | "drop" | "park";
         /** @description The estimate of a training run. */
         EvalModelEstimate: {
             max_cost?: null | components["schemas"]["Money"];
@@ -10632,10 +11017,88 @@ export interface components {
             object: string;
             status: components["schemas"]["EvalModelStatus"];
         };
+        /** @description The answer to a batch of metric points. */
+        EvalModelMetricsReceipt: {
+            /**
+             * Format: int32
+             * @description Points of this batch that were written.
+             */
+            accepted: number;
+            /**
+             * Format: int32
+             * @description Points of this batch that were already held or sent twice in it.
+             */
+            duplicates: number;
+            /**
+             * Format: int64
+             * @description The greatest step the model holds.
+             */
+            last_step?: number | null;
+            /** @description The model's id. */
+            model: string;
+            /**
+             * Format: int32
+             * @description Metric names the model holds.
+             */
+            names: number;
+            /** @description `eval_model_metrics`. */
+            object: string;
+            /**
+             * Format: int64
+             * @description Points the model holds in all.
+             */
+            points: number;
+        };
+        /**
+         * @description `POST /v1/evals/models/metrics?id=`: up to 1,000 points. A point sent twice
+         *     (the same step, name and context) is kept once; the later value wins.
+         */
+        EvalModelMetricsRequest: {
+            points: components["schemas"]["EvalMetricPoint"][];
+        };
+        /**
+         * @description `POST /v1/evals/models/note?id=`: the intent and the decision about a model.
+         *     Every field is optional; a field not sent is not changed.
+         */
+        EvalModelNoteRequest: {
+            decision?: null | components["schemas"]["EvalModelDecision"];
+            /** @description Replaces the note on the decision. */
+            decision_note?: string | null;
+            /** @description Replaces the hypothesis, at most 2,000 characters. */
+            hypothesis?: string | null;
+            /** @description Replaces the model's notes. */
+            notes?: string | null;
+            /** @description Tags to add. */
+            tags?: string[];
+        };
+        /**
+         * @description An output of an external model: a File of the graph by its SHA-256, or an
+         *     object outside LBB (`uri`) with the SHA-256 of its bytes.
+         */
+        EvalModelOutputFile: {
+            /**
+             * @description `weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,
+             *     `code` or `other`.
+             */
+            kind: string;
+            sha256: string;
+            /**
+             * @description Where an object outside LBB is, when the file is not a File of the graph
+             *     (weights above the Files limit).
+             */
+            uri?: string | null;
+        };
         /** @description The files a run made, by SHA-256. They are Files of the graph. */
         EvalModelOutputs: {
             /** @description `<model>.config.json`. */
             config?: string | null;
+            /**
+             * @description A model that ran outside LBB: every output it named, of every kind
+             *     (`weights`, `adapter`, `config`, `metrics`, `log`, `samples`, `rewards`,
+             *     `code`, `other`). `weights`, `config` and `metrics` above repeat the files
+             *     of those kinds.
+             */
+            files?: components["schemas"]["EvalModelOutputFile"][];
             /** @description The last value of each metric. */
             final_metrics?: {
                 [key: string]: number;
@@ -10647,12 +11110,48 @@ export interface components {
             /** @description `<model>.safetensors`. */
             weights?: string | null;
         };
+        /** @description The model a model started from or resumed: `model` is its id (`mdl_…`). */
+        EvalModelParent: {
+            model: string;
+            /** @description The parent's name. */
+            name?: string | null;
+            /**
+             * @description `finetuned_from` (it started from the parent's weights) or
+             *     `continued_from` (it resumed the parent's training into a new model).
+             */
+            relation: string;
+        };
         /** @description How far a training run is, in optimiser steps. */
         EvalModelProgress: {
             /** Format: int64 */
             step: number;
             /** Format: int64 */
             total_steps: number;
+        };
+        /** @description A model named by its id. */
+        EvalModelRef: {
+            model: string;
+            name?: string | null;
+        };
+        /** @description One reward function of a reinforcement-learning model. */
+        EvalModelReward: {
+            /** @description `scorer`, `verifier`, `judge` or `code`. */
+            kind: string;
+            /** @description Its params, as strings. */
+            params?: {
+                [key: string]: string;
+            };
+            /**
+             * @description What it refers to: `lines#l1` (a scorer by `id#version`),
+             *     `verifier:<digest>`, `judge:<provider/model>@<rubric digest>` or
+             *     `code:<digest>`.
+             */
+            ref: string;
+            /**
+             * Format: double
+             * @description Its weight in the sum of the rewards. Default 1.
+             */
+            weight?: number | null;
         };
         /** @description The run of a model: what it was asked to do and what it cost. */
         EvalModelRun: {
@@ -10725,10 +11224,13 @@ export interface components {
             region: string;
         };
         /**
-         * @description Where a training run is.
+         * @description Where a training run is. A model that ran outside LBB is `planned` (a
+         *     model of an ablation plan, not started), `running`, `done`, `failed` or
+         *     `stopped` (it ended without a verdict, or its script stopped sending
+         *     heartbeats).
          * @enum {string}
          */
-        EvalModelStatus: "queued" | "starting" | "running" | "resuming" | "uploading" | "done" | "failed" | "cancelled";
+        EvalModelStatus: "planned" | "queued" | "starting" | "running" | "resuming" | "uploading" | "done" | "failed" | "cancelled" | "stopped";
         /**
          * @description Why a run stopped before its planned steps and still gave a model.
          * @enum {string}
@@ -40979,6 +41481,451 @@ export interface operations {
             };
         };
     };
+    post_v1_evals_models_external: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalExternalModelStartRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_external_finish: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalExternalModelFinishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_external_update: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalExternalModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_v1_evals_models_get: {
         parameters: {
             query?: {
@@ -41159,6 +42106,304 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalModelLogs"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_metrics: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalModelMetricsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelMetricsReceipt"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_models_note: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description The model's id, `mdl_` and 24 hex characters */
+                id?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalModelNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModel"];
                 };
             };
             /** @description Bad request */
