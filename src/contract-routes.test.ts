@@ -123,3 +123,65 @@ test("the client issues the two routes of reported results and import", () => {
     assert.equal(routes.has(route), true, `the client does not issue ${route}`);
   }
 });
+
+// The six comparison reads of models are issued from `src/model-comparison.ts`. They are
+// checked against the contract here, and not in the first test, so this branch stays green
+// before the server lane has put the routes into `contracts/openapi.json`. Once the contract
+// lists them, the second test runs on its own: it fails when only some of the six are listed,
+// and when the file issues a route the contract lacks.
+const COMPARISON_ROUTES = [
+  "GET /v1/evals/models/table",
+  "GET /v1/evals/models/diff",
+  "GET /v1/evals/models/effects",
+  "GET /v1/evals/models/seeds",
+  "GET /v1/evals/models/progress",
+  "GET /v1/evals/models/best",
+];
+
+function comparisonFileRoutes(): Set<string> {
+  const source = readFileSync(
+    resolve(process.cwd(), "src/model-comparison.ts"),
+    "utf8",
+  );
+  const re = /request(?:<[^>]*>)?\(\s*"([A-Z]+)",\s*"([^"]+)"/g;
+  const routes = new Set<string>();
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source)) !== null) {
+    routes.add(`${match[1]} ${match[2]}`);
+  }
+  return routes;
+}
+
+test("the client issues the six read routes of the model comparison, and no write", () => {
+  const issued = comparisonFileRoutes();
+  for (const route of COMPARISON_ROUTES)
+    assert.equal(issued.has(route), true, `the client does not issue ${route}`);
+  const writes = [...issued].filter((route) => !route.startsWith("GET "));
+  assert.deepEqual(writes, []);
+});
+
+const COMPARISON_LISTED = COMPARISON_ROUTES.filter((route) =>
+  specOperations().has(route),
+);
+
+test(
+  "the six comparison reads are in the contract",
+  {
+    skip:
+      COMPARISON_LISTED.length === 0
+        ? "waits for the server lane: contracts/openapi.json does not list the six /v1/evals/models comparison reads yet"
+        : false,
+  },
+  () => {
+    assert.deepEqual(
+      COMPARISON_LISTED,
+      COMPARISON_ROUTES,
+      "the contract lists only some of the six comparison reads",
+    );
+    const spec = specOperations();
+    const missing = [...comparisonFileRoutes()].filter(
+      (route) => !spec.has(route),
+    );
+    assert.deepEqual(missing, []);
+  },
+);
