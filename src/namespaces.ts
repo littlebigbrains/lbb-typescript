@@ -8,6 +8,26 @@ import { EvalDatasetsNamespace } from "./eval-datasets.js";
 import { EvalExamplesNamespace } from "./eval-examples.js";
 import { EvalExperimentsNamespace } from "./eval-experiments.js";
 import {
+  modelBest,
+  modelDiff,
+  modelEffects,
+  modelProgress,
+  modelSeeds,
+  modelTable,
+  modelTablePages,
+  supportsModelComparison,
+  type EvalModelBest,
+  type EvalModelDiff,
+  type EvalModelEffects,
+  type EvalModelProgressSeries,
+  type EvalModelSeeds,
+  type EvalModelTable,
+  type ModelColumnSelector,
+  type ModelEffectsOptions,
+  type ModelProgressOptions,
+  type ModelTableOptions,
+} from "./model-comparison.js";
+import {
   startModelRun,
   type ModelRun,
   type ModelRunOptions,
@@ -941,6 +961,131 @@ export class EvalsNamespace {
       retry: opts.retry ?? true,
       body,
     });
+  }
+
+  /**
+   * Whether the server has the six comparison reads of models (`modelTable`, `modelDiff`,
+   * `modelEffects`, `modelSeeds`, `modelProgress`, `modelBest`): the capability
+   * `model_comparison_reads_v1` in `GET /version`. A server without it answers `404` to those
+   * routes, and a `404` of `modelDiff` or `modelSeeds` also means a model the graph does not
+   * have, so ask here first.
+   */
+  supportsModelComparison(opts: CallOptions = {}): Promise<boolean> {
+    return supportsModelComparison(this.client, opts);
+  }
+
+  /**
+   * The models of the graph, one row each, with one column for each test (`GET
+   * /v1/evals/models/table`). A column is one exact test with one scoring rule, and a
+   * `scored` column (Test results LBB computed from the predictions a model made) and a
+   * `reported` column (numbers the caller stated) are separate columns. A cell is a model's
+   * result on a column: `value`, the `evidence` it comes from, `runs`, and `warnings`. A
+   * model with no cell on a column is `not_tested` unless its `gaps` give a reason. With
+   * `baseline` (a model, by id or name) every cell also has `vs_baseline`, its difference to
+   * the baseline's cell on the same column. Filters: `source`, `status`, `method`,
+   * `baseFamily`, `tag`, `decision` (`keep`, `drop`, `park` or `none`), `group`, `used` (a
+   * dataset `ds_…` or dataset version `rel_…` the model trained on), `createdFrom`,
+   * `createdTo` and `param` (`key=value`). `column` (keys, at most 50) or `columns` (how many,
+   * 1 to 50, default 20) and `kind` choose the columns; `groupBy` and `sort` order the rows;
+   * `limit` (1 to 100, default 50) and `cursor` page them (newest first). Read `scan` before
+   * you read the figures as whole: with `scan.complete: false` a bound was reached or a
+   * record was skipped, and the answer holds the part that was read. Needs the capability
+   * `model_comparison_reads_v1` (see `supportsModelComparison`).
+   */
+  modelTable(
+    options: ModelTableOptions & CallOptions = {},
+  ): Promise<EvalModelTable> {
+    return modelTable(this.client, options);
+  }
+
+  /**
+   * Every page of `modelTable`, page after page, from the page `cursor` names. A page is
+   * yielded whole, with its own `columns` and `scan`.
+   */
+  modelTablePages(
+    options: ModelTableOptions & CallOptions = {},
+  ): AsyncGenerator<EvalModelTable> {
+    return modelTablePages(this.client, options);
+  }
+
+  /**
+   * The difference of two models (`GET /v1/evals/models/diff`), by id or name; `a` minus `b`,
+   * and `b` is the baseline. It lists every factor family (data, base, method, parameters,
+   * seed, code, compute and the parent) with what differs, the warnings of the pair
+   * (`several_factors`, `compute_differs`), and each column both models have a result on
+   * with its difference (`results`). A result whose warning withholds the difference has no
+   * `delta`; results that cannot share a difference are in `not_comparable`, and the columns
+   * of one model only in `only_a` and `only_b`. A difference has an interval only when LBB
+   * computed one over the same test images or the caller stated one; else `interval_missing`
+   * says why and the verdict is `no_paired_interval`. `404` for a model the graph does not
+   * have.
+   */
+  modelDiff(
+    a: string,
+    b: string,
+    opts: CallOptions = {},
+  ): Promise<EvalModelDiff> {
+    return modelDiff(this.client, a, b, opts);
+  }
+
+  /**
+   * Pairs of models that differ in one factor, with the effect on one measure (`GET
+   * /v1/evals/models/effects`). Choose the measure with `column`, or with `metric`, `label`,
+   * `test` and `kind`. A pair is two models that differ in exactly one of data, base, method,
+   * parameters or seed with everything else equal and known, or a model and its declared
+   * control. `groups` holds the pairs of each family, the largest difference first
+   * (`limit` pairs, 1 to 200, default 50; `pairs_total` counts all). The verdict of each
+   * difference follows the noise rule: a `finding` needs an interval that excludes 0 and a
+   * difference larger than the seed or re-run spread of the control. The read never fits a
+   * model across runs.
+   */
+  modelEffects(
+    options: ModelEffectsOptions & CallOptions = {},
+  ): Promise<EvalModelEffects> {
+    return modelEffects(this.client, options);
+  }
+
+  /**
+   * The seed group of a model, by id or name (`GET /v1/evals/models/seeds`): the models with
+   * the same data, base, method, reward and parameters, and another seed. For each column the
+   * group has results on, `bands` holds the spread over seeds (`seeds`) and over re-runs
+   * (`reruns`). `status` is `group`, `single_seed` (no other model shares the factors: no
+   * band) or `unknown_factors` (a factor of the model is unknown: no group). Narrow the
+   * columns with `column`, or `metric`, `label`, `test` and `kind`. `404` for a model the
+   * graph does not have.
+   */
+  modelSeeds(
+    id: string,
+    options: ModelColumnSelector & CallOptions = {},
+  ): Promise<EvalModelSeeds> {
+    return modelSeeds(this.client, id, options);
+  }
+
+  /**
+   * One column over time (`GET /v1/evals/models/progress`): a point for each model at its
+   * creation time, oldest first, with `best_so_far` on the points that set a new best, the
+   * model's `decision`, and a colour key by `method` (default) or `baseFamily`. The selector
+   * must name exactly one column (`column`, or `metric`, `label`, `test` and `kind`): `400`
+   * otherwise, with the candidate column keys in the message.
+   */
+  modelProgress(
+    options: ModelProgressOptions & CallOptions = {},
+  ): Promise<EvalModelProgressSeries> {
+    return modelProgress(this.client, options);
+  }
+
+  /**
+   * The best model of each column and the models that tie with it (`GET
+   * /v1/evals/models/best`). A model is `tied` when its difference to the best has an
+   * interval that includes 0, paired by LBB or stated by the caller. A model with no
+   * interval to the best is `unresolved`: LBB cannot say it is behind. A model whose
+   * interval excludes 0 is in neither list. Narrow the columns with `column`, or `metric`,
+   * `label`, `test` and `kind`.
+   */
+  modelBest(
+    options: ModelColumnSelector & CallOptions = {},
+  ): Promise<EvalModelBest> {
+    return modelBest(this.client, options);
   }
 
   /**

@@ -1124,6 +1124,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/models/best": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The best model of each column, and the models that tie with it. A model is tied when its delta to the best has a paired interval that includes 0; a model with no paired interval to the best is `unresolved`, because LBB cannot say it is behind. Columns come from `column`, or `metric`, `label`, `test` and `kind`, at most 50. Needs the capability `model_comparison_reads_v1` */
+        get: operations["get_v1_evals_models_best"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/models/cancel": {
         parameters: {
             query?: never;
@@ -1152,6 +1169,40 @@ export interface paths {
         put?: never;
         /** A new model that starts from the last resume checkpoint of a model whose run ended without weights (`failed` or `cancelled`). It trains on the same manifest with the same recipe, base and params, and holds money of its own. Another run limit, GPU or region may be given. 400 when the model has weights, has not ended or has no checkpoint */
         post: operations["post_v1_evals_models_continue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The difference of two models: every factor family (data, base, method with its reward, parameters with the non-semantic ones folded, seed, code, compute, and the parent), what differs in each, the warnings of the pair (`several_factors`, `compute_differs`), and each column both models have a result on with its delta. A delta has a paired interval only when LBB computed one over the same test images (both results scored on the same labels), or the caller stated one of a reported result; else `interval_missing` says why and the verdict is `no_paired_interval`. Results that cannot share a delta are listed in `not_comparable` with the fixed warning codes (`different_test`, `different_scorer`, `reference_changed`, `test_settings_differ`, `incomplete`, `reported_only`); a field that is not stated never equals another. 404 for a model the graph does not have. Needs the capability `model_comparison_reads_v1` */
+        get: operations["get_v1_evals_models_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/effects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pairs of models that differ in one factor, with the effect on one measure. A pair is two models that differ in exactly one of the counted families (data, base, method, parameters, seed) with the other four equal and known, or a model and its declared control. `column`, or `metric` with `label`, `test` and `kind`, chooses the measure; at most 10 columns. Pairs are grouped by family, the largest delta first. Each delta has a verdict: a `finding` needs a paired interval that excludes 0, a known seed or re-run spread of the control that the delta exceeds, and exactly one differing counted family with every counted family known; a single seed, several factors or an unknown factor give `unconfirmed`, never a finding. It never fits a model across runs. Needs the capability `model_comparison_reads_v1` */
+        get: operations["get_v1_evals_models_effects"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1311,6 +1362,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/models/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One column over time: a point for each model at its creation time, oldest first, and which points set a new best. Points are coloured by method or by base family (at most five colours, then `other`) and carry the owner's decision. The column must be one: name it with `column`, or with `metric`, `label`, `test` and `kind` such that exactly one column matches (400 otherwise, naming the candidates). Needs the capability `model_comparison_reads_v1` */
+        get: operations["get_v1_evals_models_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/models/results": {
         parameters: {
             query?: never;
@@ -1322,6 +1390,40 @@ export interface paths {
         put?: never;
         /** State numbers a model got on a test that ran outside LBB (reported results): at most 200 a call, a model holds at most 500. Each is `{test, scorer, label, value, ci?, n_unit?, vs?, test_settings?, source?, notes?}`: the `test` is named by `name`, `release` (`rel_…`), `dataset` (`ds_…`) or `described` (data outside LBB, found or made), with its `reference` version, `examples` and `gold` counts; the `scorer` is named as the caller names it; `vs` states a difference against another model of the graph. A reported result is never a result LBB scored: it has `kind` `reported`, it is kept apart in the graph (class `ResultReport`, relation `REPORT_OF` the model) and it never joins a scored delta. A result is one for each test, reference, scorer (name and version), label and `test_settings`: the same again changes nothing and another number replaces the earlier one (the graph keeps its history). Works for a model LBB trained and a model that ran outside LBB. 404 when the graph has no such model. Answers how many results were new, replaced or unchanged, and how many the model holds. The numbers are read back with `GET /v1/evals/models/get` as `reported_results` */
         post: operations["post_v1_evals_models_results"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/seeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The seed group of a model: the models with the same data, base, method, reward and parameters, and another seed. For each column the group has results on, the band (minimum, maximum, spread, and with three or more models the mean and standard deviation) and the re-run band of a model tested again with other predictions. `status` is `single_seed` when no other model shares the factors, and `unknown_factors` when a factor of the model is unknown, so no group can be formed. 404 for a model the graph does not have. Needs the capability `model_comparison_reads_v1` */
+        get: operations["get_v1_evals_models_seeds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/models/table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models of the graph, one row each, with one column for each test: a column is one exact fingerprint (the test, its reference or labels, the scorer and its version, the label, the settings), and a cell is a model's result on it. A `scored` cell is a number LBB computed from predictions that the model's own training pod made (the arm of a box experiment, joined by the training run's record, never by the arm's text) or from a GPU run of the model; a `reported` cell is a number the caller stated. The two kinds are separate columns and never share a delta. Filters: `source`, `status`, `method`, `base_family`, `tag`, `decision`, `group`, `used`, `created_from`, `created_to`, `param`. Columns are chosen with `column` (column keys of an earlier answer), `columns` (how many) and `kind` only: `metric`, `label` and `test` are 400 here (they choose columns on `effects`, `seeds`, `progress` and `best`). `baseline` adds to each cell its difference to the baseline model's cell on the same column. Rows are newest first, `limit` a page (at most 100). The answer says what it read (`scan`), whether a bound cut it (500 models, 200 experiments, 20 reports, 200 arms), and why arms of the experiments it read were not joined to a model (`scan.arms_not_joined`: `no_model`, `unknown_model`, `external_model`, `no_evidence`, `conflicting_model`, `no_predictions`, `dataset_gone`). A model with no result on a column has no cell there: `gaps` says why when it is more than not tested. Needs the capability `model_comparison_reads_v1` of `GET /version` */
+        get: operations["get_v1_evals_models_table"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8347,6 +8449,35 @@ export interface components {
              */
             today?: string | null;
         };
+        /** @description The best model of one column. */
+        EvalBestEntry: {
+            best: components["schemas"]["EvalCompareCell"];
+            /**
+             * Format: int32
+             * @description Models with a result on the column, the best one included.
+             */
+            candidates: number;
+            column: string;
+            /**
+             * @description The models whose delta to the best has a paired interval that includes 0 (or
+             *     a stated interval that does): they are tied with it. A model with no
+             *     interval to the best is in `unresolved`, not here.
+             */
+            tied?: components["schemas"]["EvalBestTie"][];
+            /**
+             * @description Models with no paired interval to the best one: LBB cannot say they are
+             *     behind it.
+             */
+            unresolved?: components["schemas"]["EvalBestTie"][];
+        };
+        /** @description A model that ties with the best one on a column. */
+        EvalBestTie: {
+            /** @description `best` minus this model's value. */
+            delta: components["schemas"]["EvalCompareDelta"];
+            model: string;
+            /** Format: double */
+            value: number;
+        };
         /**
          * @description A labelled box on an item's image: `[x0, y0, x1, y1]` in pixels of the
          *     image, with `x0 < x1` and `y0 < y1`, inside the image.
@@ -9121,6 +9252,418 @@ export interface components {
             name: string;
         };
         /**
+         * @description The spread of a metric over runs that should give one number: the models of a
+         *     seed group, or the re-runs of one model.
+         */
+        EvalCompareBand: {
+            /** Format: double */
+            max: number;
+            /**
+             * Format: double
+             * @description With three or more values.
+             */
+            mean?: number | null;
+            /** Format: double */
+            min: number;
+            /** Format: int32 */
+            n: number;
+            /** Format: double */
+            sd?: number | null;
+            /**
+             * @description `seeds` (the models of a seed group), `reruns` (one model tested again on the
+             *     same column with other predictions) or `borrowed` (a hint from a sibling
+             *     group of the same `group`, never used by the rule).
+             */
+            source: string;
+            /**
+             * Format: double
+             * @description `max - min`.
+             */
+            spread: number;
+        };
+        /** @description The base of a model. */
+        EvalCompareBase: {
+            family?: string | null;
+            name?: string | null;
+            /** Format: int64 */
+            params?: number | null;
+            revision?: string | null;
+        };
+        /**
+         * @description One model's result on one column. A model tested more than once on a column
+         *     shows the latest run (by the arm's `added`, or by `reported_at`); the others are
+         *     counted in `runs`, and their spread is `rerun_band`.
+         */
+        EvalCompareCell: {
+            column: string;
+            evidence: components["schemas"]["EvalCompareEvidence"];
+            figures?: null | components["schemas"]["EvalCompareFigures"];
+            model: string;
+            /**
+             * Format: int32
+             * @description Scored: how many of the scored images were in the model's training data.
+             */
+            overlap?: number | null;
+            rerun_band?: null | components["schemas"]["EvalCompareBand"];
+            /**
+             * Format: int32
+             * @description Distinct runs of this model on this column (distinct predictions files).
+             */
+            runs: number;
+            /** @description Reported: the interval the caller stated of `value`. Not a paired interval. */
+            stated_ci?: number[] | null;
+            /** Format: double */
+            value: number;
+            vs_baseline?: null | components["schemas"]["EvalCompareDelta"];
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
+        /** @description What one model has of an item of a family. */
+        EvalCompareChange: {
+            /** @description The value for `a` and for `b`; absent when the model has no such item. */
+            a?: string | null;
+            b?: string | null;
+            /** @description A parameter key, a dataset, `base`, `method`, a reward ref, `seed`. */
+            item: string;
+        };
+        /**
+         * @description One column: an exact fingerprint of a result. Two results are on one column
+         *     only when every field here is equal. A field a reported result does not state
+         *     is absent, and absent equals nothing: the results of two models that both leave
+         *     the reference out are still on different columns of the same name.
+         */
+        EvalCompareColumn: {
+            /**
+             * @description `col_` and 24 hex characters of the blake3 of the fingerprint. Stable while
+             *     the fingerprint is (for a scored column the fingerprint holds the labels'
+             *     stamp, so editing the dataset's labels makes a new column).
+             */
+            key: string;
+            kind: components["schemas"]["EvalResultKind"];
+            /** @description A label of the test, or `all`. */
+            label: string;
+            /**
+             * @description What is measured: `f1` for a scored column, the scorer's name for a reported
+             *     one.
+             */
+            metric: string;
+            /**
+             * Format: int32
+             * @description How many models have a result on this column.
+             */
+            models: number;
+            scorer: components["schemas"]["EvalCompareScorer"];
+            /**
+             * @description How the test was run: the arm's params (scored) or the result's
+             *     `test_settings` (reported).
+             */
+            settings?: {
+                [key: string]: string;
+            };
+            /** @description `detect` for a scored column. */
+            task?: string | null;
+            test: components["schemas"]["EvalCompareTest"];
+        };
+        /**
+         * @description The difference of two models on one column: `value` is `a` minus `b`, and `b` is
+         *     the baseline (a control, the model of the older run, or the model a read names).
+         */
+        EvalCompareDelta: {
+            a: string;
+            /** Format: double */
+            a_value: number;
+            b: string;
+            /** Format: double */
+            b_value: number;
+            band?: null | components["schemas"]["EvalCompareBand"];
+            column: string;
+            interval?: null | components["schemas"]["EvalCompareInterval"];
+            interval_missing?: null | components["schemas"]["EvalIntervalMissing"];
+            /** Format: double */
+            value: number;
+            verdict: components["schemas"]["EvalCompareVerdict"];
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
+        /** @description The evidence behind a cell: where the number comes from. */
+        EvalCompareEvidence: {
+            arm?: string | null;
+            /** @description Scored: when the arm was added. Reported: when it was reported (RFC 3339). */
+            at?: string | null;
+            basis: components["schemas"]["EvalCompareEvidenceBasis"];
+            /** @description Reported: who reported it. */
+            by?: string | null;
+            /** @description Scored: the box experiment and the arm. */
+            experiment?: string | null;
+            /**
+             * @description Reported: the File (SHA-256) and the place in it that the number was read
+             *     from.
+             */
+            file?: string | null;
+            location?: string | null;
+            /** @description Scored: the SHA-256 of the predictions file that was scored. */
+            predictions?: string | null;
+        };
+        /**
+         * @description Where a cell's evidence comes from.
+         * @enum {string}
+         */
+        EvalCompareEvidenceBasis: "same_pod_evaluation" | "gpu_run_arm" | "reported";
+        /** @description One factor family of the diff of two models. */
+        EvalCompareFamily: {
+            /** @description The items that differ. */
+            changes?: components["schemas"]["EvalCompareChange"][];
+            /**
+             * @description `true` for the five families that the factor digest holds. `code`, `compute`
+             *     and `parent` are shown and are not counted in `several_factors`.
+             */
+            counted: boolean;
+            /**
+             * @description `true`, `false`, or absent when a model does not know its value (see
+             *     `unknown_for`).
+             */
+            differs?: boolean | null;
+            /** @description `data`, `base`, `method`, `params`, `seed`, `code`, `compute` or `parent`. */
+            family: string;
+            /** @description A short list of what is the same (at most 20 items). */
+            same?: string[];
+            /** @description Models whose record lists this family as unknown. */
+            unknown_for?: string[];
+        };
+        /** @description The counts behind a scored value, at the experiment's confidence threshold. */
+        EvalCompareFigures: {
+            /** Format: int32 */
+            fn: number;
+            /** Format: int32 */
+            fp: number;
+            /** Format: double */
+            precision: number;
+            /** Format: double */
+            recall: number;
+            /** Format: int32 */
+            tp: number;
+        };
+        /** @description A model with no cell on a column, when the reason is not plain `not_tested`. */
+        EvalCompareGap: {
+            column: string;
+            reason: components["schemas"]["EvalCompareGapReason"];
+        };
+        /**
+         * @description Why a model has no cell on a column. A column with no entry for a model is
+         *     `not_tested`.
+         * @enum {string}
+         */
+        EvalCompareGapReason: "not_tested" | "predictions_deleted" | "predictions_unreadable" | "run_not_finished" | "run_failed" | "reported_only";
+        /** @description The interval of a delta. */
+        EvalCompareInterval: {
+            /**
+             * Format: int32
+             * @description A paired bootstrap: its draws (1,000) and the images it resampled.
+             */
+            draws?: number | null;
+            /** Format: double */
+            high: number;
+            /** Format: double */
+            low: number;
+            method: components["schemas"]["EvalIntervalMethod"];
+            /** Format: int32 */
+            units?: number | null;
+        };
+        /** @description A bound a read hit. */
+        EvalCompareLimit: {
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int32
+             * @description What there was beyond the limit, when it is known.
+             */
+            total?: number | null;
+            /**
+             * @description `models`, `experiments`, `reports`, `arms`, `columns`, `intervals`, `pairs`,
+             *     `points` or `time`.
+             */
+            what: string;
+        };
+        /** @description A model as the comparison reads name it. */
+        EvalCompareModel: {
+            base: components["schemas"]["EvalCompareBase"];
+            /** @description The model this one is meant to differ from in one family (`mdl_…`). */
+            control?: string | null;
+            cost?: null | components["schemas"]["EvalModelCost"];
+            /** @description RFC 3339. For an imported model, when it ran. */
+            created: string;
+            decision?: null | components["schemas"]["EvalModelDecision"];
+            factor_declared?: string[];
+            gpu?: string | null;
+            /** Format: int32 */
+            gpu_seconds?: number | null;
+            group?: string | null;
+            id: string;
+            method?: string | null;
+            name: string;
+            /** @description The model this one started from or resumed (`mdl_…`). */
+            parent?: string | null;
+            record_source?: string | null;
+            /**
+             * Format: int64
+             * @description The rows the model trained on in all, when the data states them.
+             */
+            rows?: number | null;
+            /** Format: int64 */
+            seed?: number | null;
+            seed_group?: null | components["schemas"]["EvalCompareSeedGroupRef"];
+            /** @description `trained` or `external`. */
+            source: string;
+            status: components["schemas"]["EvalModelStatus"];
+            tags?: string[];
+            /**
+             * @description Fields of the record that are not known: a factor that is listed here is
+             *     never read as equal to the same factor of another model.
+             */
+            unknown?: string[];
+        };
+        /**
+         * @description Results of the two models that are on different columns of the same kind of
+         *     measure, with why they cannot share a delta, or on a column of one side only.
+         */
+        EvalCompareNotComparable: {
+            /**
+             * @description The column of `a` and the column of `b`; one is absent when the model has no
+             *     result on a near column.
+             */
+            a?: string | null;
+            b?: string | null;
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
+        /** @description The two results of a model pair on one shared column, and their delta. */
+        EvalCompareResultLine: {
+            a: components["schemas"]["EvalCompareCell"];
+            b: components["schemas"]["EvalCompareCell"];
+            column: string;
+            delta?: null | components["schemas"]["EvalCompareDelta"];
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
+        /**
+         * @description What a read looked at, and what it left. A read that hit a bound says so here:
+         *     the figures of the answer are then the figures of the part that was read.
+         */
+        EvalCompareScan: {
+            /**
+             * @description Arms of the experiments that were read: `read` the ones that joined a model,
+             *     `skipped` the others (see `arms_not_joined`).
+             */
+            arms: components["schemas"]["EvalCompareScanCount"];
+            /**
+             * @description Why arms did not join a model, by reason: `no_model`, `unknown_model`,
+             *     `external_model`, `no_evidence`, `conflicting_model`, `no_predictions`,
+             *     `dataset_gone`.
+             */
+            arms_not_joined?: {
+                [key: string]: number;
+            };
+            /** @description `false` when any bound was hit or any record was skipped. */
+            complete: boolean;
+            experiments: components["schemas"]["EvalCompareScanCount"];
+            limits?: components["schemas"]["EvalCompareLimit"][];
+            models: components["schemas"]["EvalCompareScanCount"];
+            /**
+             * @description Experiment reports the read needed: `total` the ones with an arm that could
+             *     join, `read` the ones it took, `skipped` the ones that failed.
+             */
+            reports: components["schemas"]["EvalCompareScanCount"];
+        };
+        /**
+         * @description A count of what a read looked at. `total` is what the graph holds, `read` what
+         *     the read took, `skipped` what it could not use.
+         */
+        EvalCompareScanCount: {
+            /** Format: int32 */
+            read: number;
+            /** Format: int32 */
+            skipped: number;
+            /** Format: int32 */
+            total: number;
+        };
+        /** @description The scorer of a column. */
+        EvalCompareScorer: {
+            /**
+             * @description `box_f1` for a box experiment's arm; the caller's name for a reported
+             *     result.
+             */
+            name: string;
+            /**
+             * @description A box experiment's matching rule (`iou`, `centre_scale`, `confidence`), as
+             *     text. Empty for a reported result.
+             */
+            params?: {
+                [key: string]: string;
+            };
+            /** @description `b1` for a box experiment; reported: absent when the caller did not state it. */
+            version?: string | null;
+        };
+        /** @description The seed group a model is in: the models with the same factors but the seed. */
+        EvalCompareSeedGroupRef: {
+            /**
+             * @description A stable key of the group: the first 16 hex characters of the blake3 of the
+             *     canonical factors without the seed (data, base, method and reward, semantic
+             *     parameters).
+             */
+            key: string;
+            /**
+             * Format: int32
+             * @description Models in the group in the part of the graph this read took.
+             */
+            size: number;
+        };
+        /** @description The test of a column. */
+        EvalCompareTest: {
+            /** @description The dataset of this graph (`ds_…`). */
+            dataset?: string | null;
+            /**
+             * Format: int64
+             * @description Scored: the images that count. Reported: the examples the caller states.
+             */
+            examples?: number | null;
+            /**
+             * Format: int64
+             * @description The gold items of this column's label, when the source states them.
+             */
+            gold?: number | null;
+            /** @description What `examples` counts (reported only). */
+            n_unit?: string | null;
+            /** @description What a person calls the test: a dataset's name, or the name a caller reported. */
+            name?: string | null;
+            /**
+             * @description Scored: the stamp of the labels the arm was scored against (the dataset's
+             *     items etag, `#` and the scorer's version). Reported: the reference version
+             *     as the caller states it; absent when it is not stated.
+             */
+            reference?: string | null;
+            /** @description A frozen version (`rel_…`) a reported result names. */
+            release?: string | null;
+        };
+        /**
+         * @description What a delta can be called.
+         * @enum {string}
+         */
+        EvalCompareVerdict: "finding" | "within_seed_noise" | "not_distinguishable" | "unconfirmed" | "no_paired_interval";
+        /**
+         * @description One warning: a code of the fixed list and a short plain sentence that names
+         *     what differs.
+         */
+        EvalCompareWarning: {
+            code: components["schemas"]["EvalCompareWarningCode"];
+            detail: string;
+        };
+        /**
+         * @description The fixed list of warnings of a comparison (TF12). The effect of each is fixed
+         *     too: `different_test`, `different_scorer`, `reference_changed`,
+         *     `test_settings_differ` and `incomplete` give no delta; `within_seed_noise`,
+         *     `single_seed`, `several_factors`, `small_test`, `train_test_overlap` and
+         *     `reported_only` show the delta with the warning; `compute_differs` is
+         *     information.
+         * @enum {string}
+         */
+        EvalCompareWarningCode: "different_test" | "different_scorer" | "reference_changed" | "within_seed_noise" | "single_seed" | "several_factors" | "small_test" | "incomplete" | "train_test_overlap" | "reported_only" | "test_settings_differ" | "compute_differs";
+        /**
          * @description An Evals dataset: a name, a kind, the settings it is graded with, and
          *     its items. It belongs to a graph and is erased with it.
          */
@@ -9438,10 +9981,10 @@ export interface components {
          */
         EvalDatasetStorage: "object" | "graph" | "described";
         /**
-         * @description `GET /v1/evals/datasets/summary?id=`: a dataset's counts, read from the
-         *     graph without its items. A `boxes` dataset in the graph answers its items by
-         *     status and its boxes by label; any other dataset answers `id`, `kind` and
-         *     `item_count` only.
+         * @description `GET /v1/evals/datasets/summary?id=`: a dataset's counts, read without its
+         *     pages of items. A `boxes` dataset in the graph answers its items by status and
+         *     its boxes by label; a `values` dataset answers its items by status; any other
+         *     dataset answers `id`, `kind` and `item_count` only.
          */
         EvalDatasetSummary: {
             /**
@@ -9457,10 +10000,7 @@ export interface components {
             commit_seq?: number | null;
             /** @description The dataset's id. */
             id: string;
-            /**
-             * @description Items the dataset holds. For a `boxes` dataset in the graph, the sum of
-             *     `status`.
-             */
+            /** @description Items the dataset holds. For a dataset with a `status`, the sum of it. */
             item_count: number;
             kind: components["schemas"]["EvalDatasetKind"];
             /**
@@ -9529,6 +10069,39 @@ export interface components {
              *     content is another version.
              */
             version: string;
+        };
+        /**
+         * @description How a pair was found.
+         * @enum {string}
+         */
+        EvalEffectBasis: "one_factor" | "declared_control";
+        /** @description The pairs of one family, the largest delta first. */
+        EvalEffectGroup: {
+            /**
+             * @description `data`, `base`, `method`, `params` or `seed`; a `declared_control` pair that
+             *     differs in several families is in `several`, and one that differs in none is in
+             *     `none`.
+             */
+            family: string;
+            pairs: components["schemas"]["EvalEffectPair"][];
+        };
+        /** @description One pair of models and the effect of the factor that differs. */
+        EvalEffectPair: {
+            /**
+             * @description The newer model of a `one_factor` pair is `a`; of a `declared_control` pair,
+             *     the model that names the control.
+             */
+            a: string;
+            b: string;
+            basis: components["schemas"]["EvalEffectBasis"];
+            delta: components["schemas"]["EvalCompareDelta"];
+            /** @description The counted families that differ (one for `one_factor`). */
+            families: string[];
+            /**
+             * @description The warnings of the pair itself (`several_factors`, `compute_differs`); the
+             *     warnings of the delta are in `delta`.
+             */
+            warnings?: components["schemas"]["EvalCompareWarning"][];
         };
         /** @description An example as the server answers it: the mirror of the crate's `Example`. */
         EvalExample: {
@@ -10755,6 +11328,16 @@ export interface components {
             /** Format: int32 */
             update: number;
         };
+        /**
+         * @description How an interval was made.
+         * @enum {string}
+         */
+        EvalIntervalMethod: "paired_bootstrap" | "stated";
+        /**
+         * @description Why a delta has no interval.
+         * @enum {string}
+         */
+        EvalIntervalMissing: "reported" | "not_paired" | "too_few_units" | "not_computed";
         /** @description One result of a query: a hit of a search, or a row of a SPARQL query. */
         EvalItem: {
             /**
@@ -10782,9 +11365,9 @@ export interface components {
             valid: boolean;
         };
         /**
-         * @description Where a person is with an item of a `boxes` dataset (`status`): `todo`
-         *     and `skipped` items are left out of scores; an item without a status
-         *     counts as `done`.
+         * @description Where a person is with an item of a `boxes` or a `values` dataset (`status`):
+         *     `todo` and `skipped` items are left out of scores and experiments; an item
+         *     without a status counts as `done`.
          * @enum {string}
          */
         EvalItemStatus: "todo" | "done" | "skipped";
@@ -11015,6 +11598,15 @@ export interface components {
             /** @description The SHA-256 of the base weights. */
             sha256?: string | null;
         };
+        /** @description `GET /v1/evals/models/best` */
+        EvalModelBest: {
+            best: components["schemas"]["EvalBestEntry"][];
+            columns: components["schemas"]["EvalCompareColumn"][];
+            models: components["schemas"]["EvalCompareModel"][];
+            /** @description `eval_model_best`. */
+            object: string;
+            scan: components["schemas"]["EvalCompareScan"];
+        };
         /**
          * @description The code that made a model. LBB never uploads code unless the caller logs it
          *     as an output of kind `code`.
@@ -11142,6 +11734,47 @@ export interface components {
          * @enum {string}
          */
         EvalModelDecision: "keep" | "drop" | "park";
+        /** @description `GET /v1/evals/models/diff?a=&b=` */
+        EvalModelDiff: {
+            a: components["schemas"]["EvalCompareModel"];
+            b: components["schemas"]["EvalCompareModel"];
+            /** @description Every column both models have a result on, scored columns first. */
+            columns: components["schemas"]["EvalCompareColumn"][];
+            /** @description `true` when `a` is the control of `b`, or `b` of `a`, as the author declared. */
+            declared_control: boolean;
+            /**
+             * @description Every factor family: the five of the digest, then `code`, `compute` and
+             *     `parent`.
+             */
+            families: components["schemas"]["EvalCompareFamily"][];
+            /** @description The counted families that differ. */
+            families_differing: string[];
+            not_comparable?: components["schemas"]["EvalCompareNotComparable"][];
+            /** @description `eval_model_diff`. */
+            object: string;
+            /** @description The columns that only `a` has a result on, and those only `b` has. */
+            only_a?: string[];
+            only_b?: string[];
+            results: components["schemas"]["EvalCompareResultLine"][];
+            scan: components["schemas"]["EvalCompareScan"];
+            /** @description The pair-level warnings: `several_factors`, `compute_differs`. */
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
+        /** @description `GET /v1/evals/models/effects` */
+        EvalModelEffects: {
+            columns: components["schemas"]["EvalCompareColumn"][];
+            groups: components["schemas"]["EvalEffectGroup"][];
+            /** @description The models that the pairs name. */
+            models: components["schemas"]["EvalCompareModel"][];
+            /** @description `eval_model_effects`. */
+            object: string;
+            /**
+             * Format: int32
+             * @description Pairs that matched, in all, before the bound on listed pairs.
+             */
+            pairs_total: number;
+            scan: components["schemas"]["EvalCompareScan"];
+        };
         /** @description The estimate of a training run. */
         EvalModelEstimate: {
             max_cost?: null | components["schemas"]["Money"];
@@ -11385,6 +12018,19 @@ export interface components {
             /** Format: int64 */
             total_steps: number;
         };
+        /** @description `GET /v1/evals/models/progress` */
+        EvalModelProgressSeries: {
+            /** @description `method` or `base_family`. */
+            color_by: string;
+            /** @description The colour keys that points use: at most five, then `other`. */
+            colors: string[];
+            column: components["schemas"]["EvalCompareColumn"];
+            /** @description `eval_model_progress`. */
+            object: string;
+            /** @description Oldest first. A model with more than one run on the column shows its latest. */
+            points: components["schemas"]["EvalProgressPoint"][];
+            scan: components["schemas"]["EvalCompareScan"];
+        };
         /** @description A model named by its id. */
         EvalModelRef: {
             model: string;
@@ -11516,6 +12162,20 @@ export interface components {
             /** @description A region of that GPU. */
             region: string;
         };
+        /** @description `GET /v1/evals/models/seeds?id=` */
+        EvalModelSeeds: {
+            bands: components["schemas"]["EvalSeedBand"][];
+            columns: components["schemas"]["EvalCompareColumn"][];
+            /** @description The group's models, the model that was asked for included, oldest first. */
+            members: components["schemas"]["EvalCompareModel"][];
+            /** @description The model that was asked for. */
+            model: components["schemas"]["EvalCompareModel"];
+            /** @description `eval_model_seeds`. */
+            object: string;
+            scan: components["schemas"]["EvalCompareScan"];
+            status: components["schemas"]["EvalSeedStatus"];
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
         /**
          * @description Where a training run is. A model that ran outside LBB is `planned` (a
          *     model of an ablation plan, not started), `running`, `done`, `failed` or
@@ -11529,6 +12189,73 @@ export interface components {
          * @enum {string}
          */
         EvalModelStopped: "max_eur" | "max_minutes";
+        /** @description `GET /v1/evals/models/table` */
+        EvalModelTable: {
+            baseline?: null | components["schemas"]["EvalCompareModel"];
+            /**
+             * @description The columns shown, the ones with the most models first. Cells and gaps name
+             *     them by `key`.
+             */
+            columns: components["schemas"]["EvalCompareColumn"][];
+            /**
+             * Format: int32
+             * @description Columns that exist for the models of the filter.
+             */
+            columns_total: number;
+            group_by?: string | null;
+            has_more: boolean;
+            next_cursor?: string | null;
+            /** @description `eval_model_table`. */
+            object: string;
+            /** @description The parameter keys whose value differs between the rows of the page. */
+            param_columns: string[];
+            rows: components["schemas"]["EvalModelTableRow"][];
+            scan: components["schemas"]["EvalCompareScan"];
+            /**
+             * Format: int32
+             * @description Models that match the filter, in all.
+             */
+            total: number;
+        };
+        /** @description A row of the table: a model, its factors and its results. */
+        EvalModelTableRow: {
+            /** @description One cell for each of the answer's columns that the model has a result on. */
+            cells: components["schemas"]["EvalCompareCell"][];
+            /** @description The datasets the model used, with weights and rows. */
+            data?: components["schemas"]["EvalModelDataset"][];
+            /**
+             * @description Columns the model has no cell on, with a reason that is more than
+             *     `not_tested`. A column in neither `cells` nor `gaps` is `not_tested`.
+             */
+            gaps?: components["schemas"]["EvalCompareGap"][];
+            /** @description The key of a `group_by` read: the value the row is grouped under. */
+            group_key?: string | null;
+            model: components["schemas"]["EvalCompareModel"];
+            /**
+             * @description Only the keys of `param_columns`: the parameters whose value differs between
+             *     the rows of the page.
+             */
+            params?: {
+                [key: string]: string;
+            };
+            reward?: string[];
+        };
+        /** @description One model on the progress of a column. */
+        EvalProgressPoint: {
+            /** @description The model's creation time, RFC 3339. */
+            at: string;
+            /** @description The point sets a new best. */
+            best_so_far: boolean;
+            /** @description The colour key of the point: its method or its base family, or `other`. */
+            color: string;
+            decision?: null | components["schemas"]["EvalModelDecision"];
+            kind: components["schemas"]["EvalResultKind"];
+            model: string;
+            name: string;
+            /** Format: double */
+            value: number;
+            warnings?: components["schemas"]["EvalCompareWarning"][];
+        };
         /**
          * @description The query check of an `ask` golden: the rows of the query Ask wrote
          *     against the rows of the golden query, both read at the same commit. It
@@ -11662,6 +12389,11 @@ export interface components {
             /** @description The model's name. Set by the server; a value in a request is ignored. */
             name?: string | null;
         };
+        /**
+         * @description What kind of result a column or a cell is.
+         * @enum {string}
+         */
+        EvalResultKind: "scored" | "reported";
         /** @description One run of the suite at one commit of the graph. One object per commit. */
         EvalResults: {
             /**
@@ -12040,6 +12772,28 @@ export interface components {
             score: number;
             served_at_seq: components["schemas"]["CommitSeq"];
             total?: number;
+        };
+        /** @description The noise band of a seed group on one column. */
+        EvalSeedBand: {
+            column: string;
+            reruns?: null | components["schemas"]["EvalCompareBand"];
+            seeds?: null | components["schemas"]["EvalCompareBand"];
+            /**
+             * @description The value of each model of the group that has a cell, in the order of
+             *     `members`.
+             */
+            values: components["schemas"]["EvalSeedValue"][];
+        };
+        /**
+         * @description How far a seed group can be read.
+         * @enum {string}
+         */
+        EvalSeedStatus: "group" | "single_seed" | "unknown_factors";
+        /** @description One model's value in a band. */
+        EvalSeedValue: {
+            model: string;
+            /** Format: double */
+            value: number;
         };
         EvalSettings: {
             /** @description Goldens the runner executes per run, at most [`EVAL_HARD_MAX_GOLDENS`]. */
@@ -41448,6 +42202,157 @@ export interface operations {
             };
         };
     };
+    get_v1_evals_models_best: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description A column key of the table */
+                column?: string;
+                /** @description `f1` for a scored column, or the scorer's name of a reported one */
+                metric?: string;
+                /** @description A label of the test, or `all` */
+                label?: string;
+                /** @description The test's name or its dataset id */
+                test?: string;
+                /** @description `scored` or `reported` */
+                kind?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelBest"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     post_v1_evals_models_cancel: {
         parameters: {
             query?: {
@@ -41634,6 +42539,306 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalModel"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_models_diff: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description A model, by id (`mdl_…`) or name. The delta is `a` minus `b` */
+                a?: string;
+                /** @description The baseline model, by id or name */
+                b?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelDiff"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_models_effects: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description A column key of the table */
+                column?: string;
+                /** @description `f1` for a scored column, or the scorer's name of a reported one */
+                metric?: string;
+                /** @description A label of the test, or `all` */
+                label?: string;
+                /** @description The test's name or its dataset id */
+                test?: string;
+                /** @description `scored` or `reported` */
+                kind?: string;
+                /** @description Only pairs that differ in this family */
+                family?: string;
+                /** @description Pairs to list, 1 to 200 (default 50) */
+                limit?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelEffects"];
                 };
             };
             /** @description Bad request */
@@ -43067,6 +44272,159 @@ export interface operations {
             };
         };
     };
+    get_v1_evals_models_progress: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description A column key of the table */
+                column?: string;
+                /** @description `f1` for a scored column, or the scorer's name of a reported one */
+                metric?: string;
+                /** @description A label of the test, or `all` */
+                label?: string;
+                /** @description The test's name or its dataset id */
+                test?: string;
+                /** @description `scored` or `reported` */
+                kind?: string;
+                /** @description `method` (default) or `base_family` */
+                color_by?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelProgressSeries"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     post_v1_evals_models_results: {
         parameters: {
             query?: {
@@ -43108,6 +44466,338 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalModelResultsReceipt"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_models_seeds: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description A model, by id (`mdl_…`) or name */
+                id?: string;
+                /** @description A column key */
+                column?: string;
+                /** @description `f1` for a scored column, or the scorer's name of a reported one */
+                metric?: string;
+                /** @description A label of the test, or `all` */
+                label?: string;
+                /** @description The test's name or its dataset id */
+                test?: string;
+                /** @description `scored` or `reported` */
+                kind?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelSeeds"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_models_table: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description `trained` or `external` */
+                source?: string;
+                /** @description A status of a model, such as `done` */
+                status?: string;
+                /** @description The method, such as `lora` or `grpo` */
+                method?: string;
+                /** @description The family of the base, such as `qwen3-vl` */
+                base_family?: string;
+                /** @description A tag the model has */
+                tag?: string;
+                /** @description `keep`, `drop`, `park` or `none` */
+                decision?: string;
+                /** @description The series the model belongs to */
+                group?: string;
+                /** @description A dataset id (`ds_…`) or a release id (`rel_…`) the model trained on */
+                used?: string;
+                /** @description The earliest creation time, RFC 3339 or `YYYY-MM-DD` */
+                created_from?: string;
+                /** @description The latest creation time, RFC 3339 or `YYYY-MM-DD` */
+                created_to?: string;
+                /** @description A parameter and its value, `key=value` */
+                param?: string;
+                /** @description A model, by id or name: every cell shows its difference to this model */
+                baseline?: string;
+                /** @description Comma-separated column keys to show, at most 50. Default: the columns with the most models */
+                column?: string;
+                /** @description How many columns to show, 1 to 50 (default 20) */
+                columns?: string;
+                /** @description `scored` or `reported`: only columns of this kind */
+                kind?: string;
+                /** @description `group`, `base_family`, `method` or `param:<key>`: rows are ordered by this value and carry it as `group_key` */
+                group_by?: string;
+                /** @description `created_desc` (default), `created_asc` or `name` */
+                sort?: string;
+                /** @description Rows a page holds, 1 to 100 (default 50) */
+                limit?: string;
+                /** @description The `next_cursor` of the page before */
+                cursor?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalModelTable"];
                 };
             };
             /** @description Bad request */
