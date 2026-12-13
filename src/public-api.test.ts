@@ -42,6 +42,7 @@ test("the runtime entrypoint exposes only the supported public values", () => {
     "parseTriggerMessage",
     "recordHostedAgentRemoval",
     "recordHostedAgentResult",
+    "redactUploadUrl",
     "requeueFailed",
     "runHostedAgentTest",
     "splitInHalves",

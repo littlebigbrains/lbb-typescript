@@ -7,6 +7,7 @@ import type { FilesNamespace } from "./files.js";
 import { EvalDatasetsNamespace } from "./eval-datasets.js";
 import { EvalExamplesNamespace } from "./eval-examples.js";
 import { EvalExperimentsNamespace } from "./eval-experiments.js";
+import { EvalRightsNamespace, EvalVersionsNamespace } from "./eval-versions.js";
 import {
   modelBest,
   modelDiff,
@@ -665,15 +666,21 @@ export class EvalsNamespace {
   readonly datasets: EvalDatasetsNamespace;
   /** The examples of a dataset of kind `examples`: save, list, get, history, measurements, delete, judge, adjudicate. */
   readonly examples: EvalExamplesNamespace;
+  /** The dataset versions of a dataset of kind `examples`: create or preview, list, get, wait, read the items. */
+  readonly versions: EvalVersionsNamespace;
+  /** The rights of a dataset of kind `examples`: check a use, draft a change. A person signs a grant in the console. */
+  readonly rights: EvalRightsNamespace;
   /** Evals experiments: two configurations of a workflow on one dataset. */
   readonly experiments: EvalExperimentsNamespace;
 
   constructor(
     private readonly client: LbbClient,
-    requireCapability?: (capability: string) => Promise<void>,
+    requireCapability: (capability: string) => Promise<void>,
   ) {
     this.datasets = new EvalDatasetsNamespace(client);
     this.examples = new EvalExamplesNamespace(client, requireCapability);
+    this.versions = new EvalVersionsNamespace(client, requireCapability);
+    this.rights = new EvalRightsNamespace(client);
     this.experiments = new EvalExperimentsNamespace(client);
   }
 
