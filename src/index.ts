@@ -191,6 +191,13 @@ export type {
   EvalExampleSummary,
   EvalExampleTarget,
   EvalExampleWrite,
+  EvalMeasurementGroup,
+  EvalMeasurementLeftOut,
+  EvalMeasurements,
+  EvalMeasurementsAccount,
+  EvalMeasurementsAllOptions,
+  EvalMeasurementsCsvOptions,
+  EvalMeasurementsOptions,
 } from "./eval-examples.js";
 export type {
   ComputeGpu,

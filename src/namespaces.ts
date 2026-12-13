@@ -663,14 +663,17 @@ export class SearchTuningNamespace {
 export class EvalsNamespace {
   /** Evals datasets: examples with the outputs a correct run gives. */
   readonly datasets: EvalDatasetsNamespace;
-  /** The examples of a dataset of kind `examples`: save, list, get, history, delete, judge, adjudicate. */
+  /** The examples of a dataset of kind `examples`: save, list, get, history, measurements, delete, judge, adjudicate. */
   readonly examples: EvalExamplesNamespace;
   /** Evals experiments: two configurations of a workflow on one dataset. */
   readonly experiments: EvalExperimentsNamespace;
 
-  constructor(private readonly client: LbbClient) {
+  constructor(
+    private readonly client: LbbClient,
+    requireCapability?: (capability: string) => Promise<void>,
+  ) {
     this.datasets = new EvalDatasetsNamespace(client);
-    this.examples = new EvalExamplesNamespace(client);
+    this.examples = new EvalExamplesNamespace(client, requireCapability);
     this.experiments = new EvalExperimentsNamespace(client);
   }
 

@@ -440,7 +440,9 @@ export class LbbClient {
     this.schema = new SchemaNamespace(this);
     this.ontology = new OntologyNamespace(this);
     this.query = new QueryNamespace(this);
-    this.evals = new EvalsNamespace(this);
+    this.evals = new EvalsNamespace(this, (capability) =>
+      this.requireCapability(capability),
+    );
     this.compute = new ComputeNamespace(this);
     this.checks = new ChecksNamespace(this);
     this.models = new ModelsNamespace(this);
