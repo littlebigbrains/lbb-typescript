@@ -1106,6 +1106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/measurements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One measurement of an examples dataset's profile (`count`, `length`, `area` or `sum`, grouped by the keys the profile names) over the completed gold: examples with status `done`, gold annotations only, read at one commit of the graph. Each group has its `value`, the `examples` that add to it and the `annotations` that make it. Lengths and areas are in the profile's calibration unit; a profile with no unit measures in `px` and `px2` (`scaled: false`), and a gold shape that no calibration holds for is left out of the sum, never added in pixels. The `account` counts every example that was not measured (not `done`, a save in parts open, an ambiguous or unconvertible scale, unreadable) and every shape left out, and `complete` is false when any `done` example or shape was left out. A `sum` that would add values in different units is refused (400 `measurement_units_mixed`). `measurement` is optional when the profile declares one. Pages hold 500 groups by default (at most 2,000), ordered by key; `next_cursor` goes on at the same commit. `format=measurements_csv` answers every group as CSV text in `csv`, a header first, with every text cell guarded against formula injection (at most 20,000 groups). It reads every example, at most 5,000 (400 `eval_dataset_too_large` above). `version` is refused (400 `invalid_request`, `param: version`): this route reads the live dataset only until dataset versions are read. Gate on the capability `evals_measurements_v1` at `GET /version`, never on a 404. 409 `examples_not_enabled` */
+        get: operations["get_v1_evals_measurements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/models": {
         parameters: {
             query?: never;
@@ -11444,6 +11461,120 @@ export interface components {
          * @enum {string}
          */
         EvalLabelSource: "explicit" | "implicit" | "judge";
+        /** @description One group of a measurement. */
+        EvalMeasurementGroup: {
+            /**
+             * Format: int64
+             * @description The gold annotations that make the value; 0 for a sum of a property of the example itself.
+             */
+            annotations: number;
+            /**
+             * Format: int64
+             * @description The examples that add to the group.
+             */
+            examples: number;
+            /** @description The value of each `group_by` key. A key that an annotation or an example has no value for is `-`. */
+            key: {
+                [key: string]: string;
+            };
+            /**
+             * Format: double
+             * @description The total, in the unit of the measurement, rounded to six decimals.
+             */
+            value: number;
+        };
+        /** @description An example that did not add to the groups, and why. */
+        EvalMeasurementLeftOut: {
+            /** @description The example's key. */
+            example: string;
+            /** @description `saving`, `uncalibrated`, or the code of the rule that failed (`scale_ambiguous`, `scale_invalid`). */
+            reason: string;
+        };
+        /**
+         * @description `GET /v1/evals/measurements`: one measurement of the profile over the completed gold of the
+         *     dataset, read at one commit. Examples that are not `done`, and gold shapes with no calibration, are
+         *     never added: the `account` counts them, and `complete` says whether any was left out.
+         */
+        EvalMeasurements: {
+            account: components["schemas"]["EvalMeasurementsAccount"];
+            /**
+             * Format: int64
+             * @description The graph commit every page of this measurement is read at.
+             */
+            commit_seq: number;
+            /** @description Whether every `done` example and every gold shape is in the groups. */
+            complete: boolean;
+            /** @description With `format=measurements_csv`: every group as CSV text, a header first, CRLF line ends. Every text cell is guarded against formula injection. */
+            csv?: string | null;
+            dataset: string;
+            /** @description The keys of a group, in order. */
+            group_by: string[];
+            /** @description A page of the groups, ordered by key. Empty for a CSV export. */
+            groups: components["schemas"]["EvalMeasurementGroup"][];
+            has_more: boolean;
+            /** @description The labels the measurement counts; empty is every label. */
+            labels: string[];
+            /** @description The measurement's id in the profile. */
+            measurement: string;
+            next_cursor?: string | null;
+            /** @description `measurements`. */
+            object: string;
+            /**
+             * Format: int32
+             * @description The revision of the profile that defines the measurement.
+             */
+            profile_rev: number;
+            /** @description `count`, `length`, `area` or `sum`. */
+            quantity: string;
+            /** @description Whether a length or an area is in a calibrated unit. */
+            scaled: boolean;
+            /**
+             * Format: int64
+             * @description The groups of the whole measurement, not of this page.
+             */
+            total_groups: number;
+            /** @description The unit of `value`: the profile's calibration unit for a length and its square for an area, `px` and `px2` when the profile has no calibration unit, the property's unit for a sum. Absent for a count. */
+            unit?: string | null;
+        };
+        /** @description What a measurement read held and what it left out. */
+        EvalMeasurementsAccount: {
+            /**
+             * Format: int64
+             * @description The examples of the dataset at the commit.
+             */
+            examples: number;
+            /**
+             * Format: int64
+             * @description `done` examples left out because their scale is ambiguous or cannot convert to the profile's unit.
+             */
+            invalid: number;
+            /** @description At most 20 of the examples left out, with the reason. */
+            left_out: components["schemas"]["EvalMeasurementLeftOut"][];
+            /**
+             * Format: int64
+             * @description The `done` examples that make the groups.
+             */
+            measured: number;
+            /** @description The examples that are not `done`, by status: `todo`, `in_progress` and `skipped`, a key for each. */
+            not_done: {
+                [key: string]: number;
+            };
+            /**
+             * Format: int64
+             * @description `done` examples left out because a save in parts of them is open.
+             */
+            saving: number;
+            /**
+             * Format: int64
+             * @description Gold lengths and areas left out of the sums because no calibration holds for the shape.
+             */
+            uncalibrated: number;
+            /**
+             * Format: int64
+             * @description The examples that have such a shape.
+             */
+            uncalibrated_examples: number;
+        };
         /** @description One point of a metric curve. */
         EvalMetricPoint: {
             /**
@@ -41806,6 +41937,157 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalLabelResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_evals_measurements: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description the dataset's id */
+                dataset?: string;
+                /** @description the id of a measurement of the profile; optional when the profile declares one */
+                measurement?: string;
+                /** @description `json` (the default) or `measurements_csv` */
+                format?: string;
+                /** @description the `next_cursor` of the previous page */
+                cursor?: string;
+                /** @description groups, 1 to 2,000; default 500 */
+                limit?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalMeasurements"];
                 };
             };
             /** @description Bad request */

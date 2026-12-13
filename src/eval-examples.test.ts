@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LbbClient, LbbError, type FetchLike } from "./client.js";
+import {
+  LbbCapabilityError,
+  LbbClient,
+  LbbError,
+  type FetchLike,
+} from "./client.js";
 
 interface Seen {
   method: string;
@@ -386,4 +391,207 @@ test("a refused save keeps the code and the reasons of the server", async () => 
     assert.equal(error.code, "examples_not_enabled");
     return true;
   });
+});
+
+const CAPABLE = { body: { capabilities: ["evals_measurements_v1"] } };
+
+function measurementPage(over: Record<string, unknown> = {}) {
+  return {
+    object: "measurements",
+    dataset: DS,
+    profile_rev: 1,
+    measurement: "length",
+    quantity: "length",
+    group_by: ["group", "label"],
+    labels: ["Line"],
+    unit: "m",
+    scaled: true,
+    commit_seq: 21,
+    complete: false,
+    account: {
+      examples: 5,
+      measured: 3,
+      not_done: { todo: 1, in_progress: 0, skipped: 1 },
+      saving: 0,
+      invalid: 0,
+      uncalibrated: 2,
+      uncalibrated_examples: 1,
+      left_out: [{ example: "plan-03", reason: "uncalibrated" }],
+    },
+    total_groups: 1,
+    groups: [
+      {
+        key: { group: "Level 0", label: "Line" },
+        value: 7,
+        examples: 2,
+        annotations: 3,
+      },
+    ],
+    has_more: false,
+    ...over,
+  };
+}
+
+test("a measurement checks the capability once, then reads one page with its account", async () => {
+  const { client: lbb, seen } = client([
+    CAPABLE,
+    { body: measurementPage() },
+    { body: measurementPage() },
+  ]);
+  const page = await lbb.evals.examples.measurements(DS, {
+    measurement: "length",
+    limit: 50,
+  });
+  assert.equal(seen[0]?.path, "/version");
+  assert.equal(seen[1]?.method, "GET");
+  assert.equal(seen[1]?.path, "/v1/evals/measurements");
+  assert.equal(seen[1]?.query.get("dataset"), DS);
+  assert.equal(seen[1]?.query.get("measurement"), "length");
+  assert.equal(seen[1]?.query.get("limit"), "50");
+  assert.equal(seen[1]?.query.has("version"), false);
+  assert.equal(seen[1]?.query.has("format"), false);
+  assert.equal(page.unit, "m");
+  assert.equal(page.scaled, true);
+  assert.equal(page.complete, false);
+  assert.equal(page.account.uncalibrated, 2);
+  assert.deepEqual(page.account.left_out, [
+    { example: "plan-03", reason: "uncalibrated" },
+  ]);
+  assert.equal(page.groups[0]?.examples, 2);
+  assert.equal(page.groups[0]?.annotations, 3);
+  // The capability is read once for the client.
+  await lbb.evals.examples.measurements(DS);
+  assert.equal(seen.filter((call) => call.path === "/version").length, 1);
+});
+
+test("a server without the capability fails with a capability error and a 404 is never read as no data", async () => {
+  const none = client([{ body: { capabilities: [] } }]);
+  await assert.rejects(
+    none.client.evals.examples.measurements(DS),
+    (error: unknown) => {
+      assert.ok(error instanceof LbbCapabilityError);
+      assert.equal(error.capability, "evals_measurements_v1");
+      return true;
+    },
+  );
+  assert.deepEqual(
+    none.seen.map((call) => call.path),
+    ["/version"],
+  );
+  // With the capability, a 404 is the server's answer and stays an error.
+  const missing = client([
+    CAPABLE,
+    {
+      status: 404,
+      body: {
+        error: { type: "not_found_error", code: "not_found", message: "no" },
+      },
+    },
+  ]);
+  await assert.rejects(
+    missing.client.evals.examples.measurements(DS),
+    (error: unknown) => {
+      assert.ok(error instanceof LbbError);
+      assert.equal(error.status, 404);
+      return true;
+    },
+  );
+});
+
+test("a measurement keeps the server's refusals: flag off and mixed units", async () => {
+  const { client: lbb } = client([
+    CAPABLE,
+    {
+      status: 409,
+      body: {
+        error: {
+          type: "conflict_error",
+          code: "examples_not_enabled",
+          message: "off",
+        },
+      },
+    },
+    {
+      status: 400,
+      body: {
+        error: {
+          type: "invalid_request_error",
+          code: "measurement_units_mixed",
+          message: "EUR, USD",
+          param: "measurement",
+        },
+      },
+    },
+  ]);
+  await assert.rejects(
+    lbb.evals.examples.measurements(DS),
+    (error: unknown) =>
+      error instanceof LbbError && error.code === "examples_not_enabled",
+  );
+  await assert.rejects(
+    lbb.evals.examples.measurements(DS, { measurement: "cost_total" }),
+    (error: unknown) =>
+      error instanceof LbbError &&
+      error.code === "measurement_units_mixed" &&
+      error.status === 400,
+  );
+});
+
+test("measurementsAll follows the cursor at one commit and answers every group once", async () => {
+  const group = (name: string) => ({
+    key: { group: name },
+    value: 1,
+    examples: 1,
+    annotations: 1,
+  });
+  const { client: lbb, seen } = client([
+    CAPABLE,
+    {
+      body: measurementPage({
+        groups: [group("A"), group("B")],
+        total_groups: 3,
+        has_more: true,
+        next_cursor: "m1.abc",
+      }),
+    },
+    { body: measurementPage({ groups: [group("C")], total_groups: 3 }) },
+  ]);
+  const all = await lbb.evals.examples.measurementsAll(DS, {
+    measurement: "spots",
+    limit: 2,
+  });
+  assert.deepEqual(
+    all.groups.map((g) => g.key.group),
+    ["A", "B", "C"],
+  );
+  assert.equal(all.has_more, false);
+  assert.equal(all.next_cursor, undefined);
+  assert.equal(all.total_groups, 3);
+  assert.equal(all.account.measured, 3);
+  assert.equal(seen[2]?.query.get("cursor"), "m1.abc");
+  assert.equal(seen[2]?.query.get("limit"), "2");
+  assert.equal(seen[1]?.query.has("cursor"), false);
+});
+
+test("measurementsCsv asks for the export and returns the text with the account", async () => {
+  const csv =
+    "group,label,value,unit,examples,annotations,complete\r\n'=1+1,Line,1,m,1,1,false\r\n";
+  const { client: lbb, seen } = client([
+    CAPABLE,
+    { body: measurementPage({ groups: [], csv }) },
+    { body: measurementPage({ groups: [] }) },
+  ]);
+  const exported = await lbb.evals.examples.measurementsCsv(DS, {
+    measurement: "length",
+  });
+  assert.equal(exported.csv, csv);
+  assert.equal(exported.complete, false);
+  assert.equal(seen[1]?.query.get("format"), "measurements_csv");
+  assert.equal(seen[1]?.query.has("limit"), false);
+  assert.equal(seen[1]?.query.has("cursor"), false);
+  // A server that answers no csv is an error, never an empty file.
+  await assert.rejects(
+    lbb.evals.examples.measurementsCsv(DS, { measurement: "length" }),
+    TypeError,
+  );
 });

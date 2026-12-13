@@ -31,6 +31,15 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   `reference_changed`, `within_seed_noise`, `single_seed`, `several_factors`, `small_test`,
   `incomplete`, `train_test_overlap`, `reported_only`, `test_settings_differ`, `compute_differs`).
   The routes need a server that has them.
+- Measurements of an examples dataset. `client.evals.examples.measurements(dataset, { measurement?, limit?, cursor? })`
+  (`GET /v1/evals/measurements`) reads one page of one measurement of the profile over the completed gold: groups with
+  their `value`, `examples` and `annotations`, the `unit` and `scaled`, the `commit_seq` every page is read at, and the
+  `account` of every example and gold shape that was left out, with `complete`. `measurementsAll` follows the cursor and
+  answers every group as one result; `measurementsCsv` answers the `measurements_csv` text in `csv` (every text cell is
+  guarded against formula injection). All three check the server capability `evals_measurements_v1` first and throw
+  `LbbCapabilityError` on a server without the route, so a 404 is never read as no data. They read the live dataset only:
+  no call takes a version. A server where the examples setting is off answers `409 examples_not_enabled`; a sum over
+  values in two units, `400 measurement_units_mixed`.
 
 ## 0.41.0 (2026-12-12)
 

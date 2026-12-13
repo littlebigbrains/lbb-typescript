@@ -419,6 +419,106 @@ export interface EvalExamplesReport {
   labels: EvalExamplesLabel[];
 }
 
+/** One group of a measurement. */
+export interface EvalMeasurementGroup {
+  /** The value of each `group_by` key. A key with no value is `-`. */
+  key: Record<string, string>;
+  /** The total in the unit of the measurement, rounded to six decimals. */
+  value: number;
+  /** The examples that add to the group. */
+  examples: number;
+  /** The gold annotations that make the value; 0 for a sum of a property of the example itself. */
+  annotations: number;
+}
+
+/** An example that did not add to the groups, and why. */
+export interface EvalMeasurementLeftOut {
+  example: string;
+  /** `saving`, `uncalibrated`, `unreadable`, or the code of the rule that failed (`scale_ambiguous`, `scale_invalid`). */
+  reason: string;
+}
+
+/** What a measurement read held and what it left out. */
+export interface EvalMeasurementsAccount {
+  /** The examples of the dataset at the commit. */
+  examples: number;
+  /** The `done` examples that make the groups. */
+  measured: number;
+  /** The examples that are not `done`, by status: `todo`, `in_progress` and `skipped`. */
+  not_done: Record<string, number>;
+  /** `done` examples left out because a save in parts of them is open. */
+  saving: number;
+  /** `done` examples left out because their scale is ambiguous or cannot convert, or their facts could not be read. */
+  invalid: number;
+  /** Gold lengths and areas left out of the sums because no calibration holds for the shape. */
+  uncalibrated: number;
+  /** The examples that have such a shape. */
+  uncalibrated_examples: number;
+  /** At most 20 of the examples left out, with the reason. */
+  left_out: EvalMeasurementLeftOut[];
+}
+
+/**
+ * `GET /v1/evals/measurements`: one measurement of the profile over the
+ * completed gold of the dataset, read at one commit. Examples that are not
+ * `done`, and gold shapes with no calibration, are never added: `account`
+ * counts them, and `complete` is false when any `done` example or shape was
+ * left out.
+ */
+export interface EvalMeasurements {
+  /** `measurements`. */
+  object: string;
+  dataset: string;
+  profile_rev: number;
+  /** The measurement's id in the profile. */
+  measurement: string;
+  /** `count`, `length`, `area` or `sum`. */
+  quantity: string;
+  group_by: string[];
+  labels: string[];
+  /** The unit of `value`; absent for a count. `px` and `px2` when the profile has no calibration unit. */
+  unit?: string | null;
+  /** Whether a length or an area is in a calibrated unit. */
+  scaled: boolean;
+  /** The graph commit every page of this measurement is read at. */
+  commit_seq: number;
+  complete: boolean;
+  account: EvalMeasurementsAccount;
+  /** The groups of the whole measurement, not of this page. */
+  total_groups: number;
+  /** A page of the groups, ordered by key. */
+  groups: EvalMeasurementGroup[];
+  has_more: boolean;
+  next_cursor?: string | null;
+  /** With `format=measurements_csv`: every group as CSV text. */
+  csv?: string | null;
+}
+
+/** The options of {@link EvalExamplesNamespace.measurements}. */
+export interface EvalMeasurementsOptions extends CallOptions {
+  /** The id of a measurement of the profile; optional when the profile declares one. */
+  measurement?: string;
+  /** Groups per page, 1 to 2,000; default 500. */
+  limit?: number;
+  /** The `next_cursor` of the previous page. */
+  cursor?: string;
+}
+
+/** The options of {@link EvalExamplesNamespace.measurementsAll}: `limit` is the size of a page. */
+export type EvalMeasurementsAllOptions = Omit<
+  EvalMeasurementsOptions,
+  "cursor"
+>;
+
+/** The options of {@link EvalExamplesNamespace.measurementsCsv}: an export holds every group, so it has no page. */
+export type EvalMeasurementsCsvOptions = Omit<
+  EvalMeasurementsOptions,
+  "cursor" | "limit"
+>;
+
+/** The server capability (`GET /version`) that says the build has the measurements route. */
+const EVAL_MEASUREMENTS_CAPABILITY = "evals_measurements_v1";
+
 /** The fields an examples dataset adds to a dataset record. */
 export interface EvalExamplesDatasetFields {
   /** The task profile of the current revision. */
@@ -486,13 +586,16 @@ export interface EvalExampleHistoryOptions extends CallOptions {
 }
 
 /**
- * `client.evals.examples`: save, list, all, get, history, delete, judge and
+ * `client.evals.examples`: save, list, all, get, history, measurements, delete, judge and
  * adjudicate the examples of a dataset of kind `examples`. While the server's
  * `LBB_EXAMPLES_DATASETS` is off, every call fails with
  * `409 examples_not_enabled`.
  */
 export class EvalExamplesNamespace {
-  constructor(private readonly client: LbbClient) {}
+  constructor(
+    private readonly client: LbbClient,
+    private readonly requireCapability?: (capability: string) => Promise<void>,
+  ) {}
 
   /**
    * Save up to 50 examples in one commit (`POST /v1/evals/examples`). A save
@@ -578,6 +681,81 @@ export class EvalExamplesNamespace {
       ...opts,
       query: { dataset, example, limit, cursor },
     });
+  }
+
+  /**
+   * One page of one measurement of the profile over the completed gold of a
+   * dataset (`GET /v1/evals/measurements`): the groups with their `value`,
+   * the examples that add to each and the annotations that make it, and the
+   * `account` of every example and shape that was left out. Every page of one
+   * measurement is read at the commit of the first (`commit_seq`).
+   *
+   * The client checks the capability `evals_measurements_v1` first and fails
+   * with `LbbCapabilityError` on a server without the route, so a 404 is never
+   * read as "no data". A server where `LBB_EXAMPLES_DATASETS` is off for the
+   * environment answers `409 examples_not_enabled`. A `sum` over values in two
+   * units is `400 measurement_units_mixed`.
+   */
+  async measurements(
+    dataset: string,
+    options: EvalMeasurementsOptions = {},
+  ): Promise<EvalMeasurements> {
+    await this.requireCapability?.(EVAL_MEASUREMENTS_CAPABILITY);
+    const { measurement, limit, cursor, ...opts } = options;
+    return this.client.request("GET", "/v1/evals/measurements", {
+      ...opts,
+      query: { dataset, measurement, limit, cursor },
+    });
+  }
+
+  /**
+   * Every group of a measurement, page after page at one commit, as one
+   * answer: the first page's fields with all the groups and `has_more: false`.
+   */
+  async measurementsAll(
+    dataset: string,
+    options: EvalMeasurementsAllOptions = {},
+  ): Promise<EvalMeasurements> {
+    const first = await this.measurements(dataset, options);
+    const groups = [...first.groups];
+    let page = first;
+    while (page.has_more && page.next_cursor) {
+      page = await this.measurements(dataset, {
+        ...options,
+        cursor: page.next_cursor,
+      });
+      groups.push(...page.groups);
+    }
+    const all: EvalMeasurements = { ...first, groups, has_more: false };
+    delete all.next_cursor;
+    return all;
+  }
+
+  /**
+   * A measurement as CSV text (`format=measurements_csv`): a header, then a
+   * row for each group, with CRLF line ends. Every text cell is guarded against
+   * a spreadsheet formula (a cell that begins with `=`, `+`, `-` or `@` gets a
+   * leading `'`), and the last column, `complete`, says whether any done
+   * example or shape was left out. The answer holds `csv` and the account.
+   */
+  async measurementsCsv(
+    dataset: string,
+    options: EvalMeasurementsCsvOptions = {},
+  ): Promise<EvalMeasurements & { csv: string }> {
+    await this.requireCapability?.(EVAL_MEASUREMENTS_CAPABILITY);
+    const { measurement, ...opts } = options;
+    const answer = await this.client.request<EvalMeasurements>(
+      "GET",
+      "/v1/evals/measurements",
+      {
+        ...opts,
+        query: { dataset, measurement, format: "measurements_csv" },
+      },
+    );
+    if (typeof answer.csv !== "string") {
+      throw new TypeError("the server answered no csv for measurements_csv");
+    }
+    return { ...answer, csv: answer.csv };
   }
 
   /**
