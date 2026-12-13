@@ -4,90 +4,38 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
-- Six reads that compare models, in `client.evals` (all `GET`, read-only, no GPU, no balance):
-  `modelTable(options)` (`/v1/evals/models/table`: one row per model, one column per test, filters
-  `source`, `status`, `method`, `baseFamily`, `tag`, `decision`, `group`, `used`, `createdFrom`,
-  `createdTo`, `param`, a `baseline` model, `column`/`columns`/`kind`, `groupBy`, `sort`, `limit`,
-  `cursor`), `modelTablePages(options)` (every page, one after the other), `modelDiff(a, b)`
-  (`/diff`: what differs in each factor family, and each shared column with its difference, `a`
-  minus `b`), `modelEffects(options)` (`/effects`: pairs that differ in one factor), `modelSeeds(id,
-  options)` (`/seeds`: the seed group and its noise bands), `modelProgress(options)` (`/progress`:
-  one column over time) and `modelBest(options)` (`/best`: the best model of each column and what
-  ties with it). `column`, or `metric`, `label`, `test` and `kind`, names the columns of the last
-  four. The answers are typed (`EvalModelTable`, `EvalModelDiff`, `EvalModelEffects`,
-  `EvalModelSeeds`, `EvalModelProgressSeries`, `EvalModelBest` and the types under them).
-  `supportsModelComparison()` reads the capability `model_comparison_reads_v1` of `GET /version`;
-  an older server answers `404` to the six routes, and `404` of `modelDiff` or `modelSeeds` also
-  means a model the graph does not have, so ask first. A `scored` result (LBB computed it from the
-  predictions of a model) and a `reported` result (the caller stated it) are separate columns and
-  never share a difference. A difference has an interval only when LBB computed one over the same
-  test images (`interval.method` `paired_bootstrap`) or the caller stated one (`stated`); with none,
-  `interval_missing` says why and the `verdict` is `no_paired_interval`. A `verdict` is `finding`,
-  `within_seed_noise`, `not_distinguishable`, `unconfirmed` (an interval that excludes 0 that LBB does not
-  call a finding: no known spread for the control, or several factors differ) or `no_paired_interval`. The
-  client computes no difference, no interval and no verdict. Every answer has `scan`: with `scan.complete` `false` a
-  bound was reached or a record was skipped, and the figures are those of the part that was read.
-  `warnings` keep the fixed codes of the comparison (`different_test`, `different_scorer`,
-  `reference_changed`, `within_seed_noise`, `single_seed`, `several_factors`, `small_test`,
-  `incomplete`, `train_test_overlap`, `reported_only`, `test_settings_differ`, `compute_differs`).
-  The routes need a server that has them.
-- Measurements of an examples dataset. `client.evals.examples.measurements(dataset, { measurement?, limit?, cursor? })`
-  (`GET /v1/evals/measurements`) reads one page of one measurement of the profile over the completed gold: groups with
-  their `value`, `examples` and `annotations`, the `unit` and `scaled`, the `commit_seq` every page is read at, and the
-  `account` of every example and gold shape that was left out, with `complete`. `measurementsAll` follows the cursor and
-  answers every group as one result; `measurementsCsv` answers the `measurements_csv` text in `csv` (every text cell is
-  guarded against formula injection). All three check the server capability `evals_measurements_v1` first and throw
-  `LbbCapabilityError` on a server without the route, so a 404 is never read as no data. They read the live dataset only:
-  no call takes a version. A server where the examples setting is off answers `409 examples_not_enabled`; a sum over
-  values in two units, `400 measurement_units_mixed`.
-- Make the dataset version that was previewed. `client.evals.versions.create(request, options)` takes
-  `expectedCommitSeq`, `expectedGraphEpoch` and `expectedProfileRev` (a canonical decimal string, or a safe
-  integer; a number JavaScript cannot hold exactly is a `RangeError` before a request is sent). All three or none:
-  the server answers 400 to a partial pin and the client throws a `TypeError` before it sends (a client scoped with
-  an epoch supplies the epoch itself). They go in the query of `POST /v1/evals/releases` and never in the body, so
-  the request that an idempotency key binds is the same. A moved head or profile is `409 release_head_moved` and a
-  graph made again `409 graph_epoch_changed`; in both nothing was bound, queued or written. A retry with the same
-  key and the same pin after the head moved answers the version the first call froze; the same key with a new pin
-  is `409 release_head_moved`, so use a new key for a new preview. Rights are read when the build job runs, so the
-  built version can keep out more than the preview showed. `client.evals.versions.pinOf(preview)` reads the three values from the
-  answer of a `dry_run` create (it throws when the answer lacks one and never fills a value in). A pinned call
-  needs the server capability `dataset_versions_pin_v1` and throws `LbbCapabilityError` without it, because a
-  server that lacks it would ignore the query and freeze the head. A client scoped with
-  `withScope({ expectedGraphEpoch })` keeps its epoch: a pin with another epoch is a `RangeError`. A create
-  without the three options is the request that has always worked. The answers of a dataset version carry
-  `graph_epoch` (a canonical decimal string) and `profile_rev`; `as_of_commit_seq`, `graph_epoch` and `profile_rev` are
-  typed as a number or a canonical string, and `pinOf` refuses a number that JavaScript cannot hold exactly.
-- A failed read of the server's capabilities (`GET /version`) is no longer remembered: the next call that needs a
-  capability reads it again, instead of failing for the life of the client.
-- `client.endpointUrl` (the origin and path of `baseUrl`, with no credentials, query or fragment, and no trailing
-  slash; `undefined` for a `baseUrl` that is not an absolute URL) and `client.environmentSlug` (the environment the
-  client is scoped to) name the server a client talks to, for a host that asks a person to confirm a write.
+## 0.42.0 (2026-12-13)
 
-- Dataset versions, rights, upload URLs and import for datasets of kind `examples`, from a server that has
-  them (capabilities `dataset_versions_v1`, `dataset_rights_v1`, `examples_import_v1` and `file_upload_url_v1`;
-  an older server answers 404 `not_found`, and a server whose `LBB_EXAMPLES_DATASETS` setting is off for the
-  environment answers 409 `examples_not_enabled`). `client.evals.versions` freezes a dataset at one commit:
-  `create(request)` (`POST /v1/evals/releases`) previews with `dry_run: true`, which writes nothing and answers
-  the counts by split, the leak check, the rights result of each checked use, every item kept for tests only
-  (`root.test_only`) and every item left out (`root.excluded`) with the node, policy, rule and sentence that
-  decided, or a `refusal`; without `dry_run` it queues the version, built in the background, and sends an
-  idempotency key. `list`, `get`, `wait` (read until the version is `visible` or `failed`; throws a
-  `TimeoutError` after 10 minutes), `pages` and `rows` read it. A dataset version is `rel_…` on the wire, and
-  the methods take a `version` and send it as the query field `release`. `client.evals.rights` has `draft`
-  (a "do not train" mark, `effect: "prohibit"`, applies at once to the dataset or a File and everything derived
-  from it; a permission stays a draft), `getDraft` and `check` (one use for the whole dataset, one `item` or one
-  `version`, with the policies that decided and the first 20 denied items). The client has no method that
-  signs a grant: signing is for an admin in the console, and a hosted environment cannot prove an admin yet
-  (`403 rights_needs_admin`). `client.files.uploadUrl({ name, bytes, sha256, media, batch? })`
-  (`POST /v1/files/upload-url`) answers a signed URL that takes exactly those bytes in a `PUT` for 15 minutes;
-  the URL is a credential, and `redactUploadUrl(url)` gives a form that is safe to log.
-  `client.evals.examples.importExamples({ dataset, source, mapping?, dry_run?, via? })`
-  (`POST /v1/evals/examples/import`) brings items in from Files, an archive, another dataset, a COCO file or a
-  JSON Lines file, at most 500 items a call (`source.offset` and `source.limit` take a window of a larger
-  source, and the answer's `next_offset` is where the next call starts); `dry_run: true` answers the counts,
-  a sample of three items, the rights and the mapping without writing. The types are written by hand until the
-  generated contract has the routes (`eval-versions-routes.test.ts` skips each route that the contract
-  lacks).
+- Compare models in one graph with six read-only methods on `client.evals`: `modelTable` (iterate
+  with `modelTablePages`), `modelDiff`, `modelSeeds`, `modelProgress`, `modelBest` and `modelEffects`.
+  `supportsModelComparison()` checks for `model_comparison_reads_v1`. Typed results keep `scored`
+  and `reported` columns separate and include the server's intervals, verdicts, warnings and `scan`.
+  `scan.complete: false` flags a partial result.
+- `modelProgress`, `modelBest` and `modelEffects` accept `direction: "lower"` or `"higher"` for one
+  exact `reported` column key from the table. Omitting it still favors higher values.
+  `supportsModelComparisonDirection()` checks for comparison reads and `model_comparison_direction_v1`.
+  Explicit calls require both capabilities, validate and send one snapshot of the query options,
+  and reject an unconfirmed direction or a different column, even on empty or partial results.
+- `client.evals.examples.measurements` reads grouped measurements over completed examples in
+  a live dataset. `measurementsAll` collects all pages at one commit; `measurementsCsv` returns CSV
+  in `csv`. All three require `evals_measurements_v1` and report omissions in `account` and `complete`.
+- `client.evals.versions.create` previews an examples dataset version with `dry_run: true` (splits,
+  leak checks, rights and exclusions) or queues an idempotent build. Use `list`, `get`, `wait`,
+  `pages` and `rows` to follow the build and read the frozen data.
+- Pass `versions.pinOf(preview)` to `create` to pin `expectedCommitSeq`, `expectedGraphEpoch` and
+  `expectedProfileRev` together. Pinned calls require `dataset_versions_pin_v1` and reject unsafe
+  integers. A stale pin on a new build returns 409. Retry with the same idempotency key and pin to
+  recover the original version. Rights are checked again at build time.
+- `client.evals.rights` adds `draft`, `getDraft` and `check` for dataset, item and version rights.
+  Prohibitions such as “do not train” apply immediately to a dataset or File and its derivatives;
+  permissions remain drafts. The generated schema also covers `assets` on example saves and the
+  `saving` state of a save in parts.
+- `client.files.uploadUrl` requests a signed PUT URL. Use `redactUploadUrl` to hide its token.
+  `client.evals.examples.importExamples` previews or imports up to 500 items per call from Files,
+  archives, datasets, COCO or JSON Lines. Follow `next_offset` for larger sources except `files`.
+- `client.endpointUrl` exposes the endpoint without credentials, query or fragment, and
+  `client.environmentSlug` identifies the scoped environment. A failed capability request is no
+  longer cached: the next call that needs capabilities retries `GET /version`.
 
 ## 0.41.0 (2026-12-12)
 
