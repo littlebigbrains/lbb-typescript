@@ -16,6 +16,7 @@ import {
   modelSeeds,
   modelTable,
   modelTablePages,
+  requireModelComparisonDirection,
   supportsModelComparison,
   type EvalModelBest,
   type EvalModelDiff,
@@ -26,6 +27,7 @@ import {
   type ModelColumnSelector,
   type ModelEffectsOptions,
   type ModelProgressOptions,
+  type ModelRankingOptions,
   type ModelTableOptions,
 } from "./model-comparison.js";
 import {
@@ -675,7 +677,7 @@ export class EvalsNamespace {
 
   constructor(
     private readonly client: LbbClient,
-    requireCapability: (capability: string) => Promise<void>,
+    private readonly requireCapability: (capability: string) => Promise<void>,
   ) {
     this.datasets = new EvalDatasetsNamespace(client);
     this.examples = new EvalExamplesNamespace(client, requireCapability);
@@ -984,6 +986,19 @@ export class EvalsNamespace {
     return supportsModelComparison(this.client, opts);
   }
 
+  /** Whether `GET /version` advertises both comparison reads and per-request direction.
+   * `modelProgress`, `modelBest` and `modelEffects` check this automatically when `direction`
+   * is supplied, then require the server to acknowledge it on every answer. */
+  async supportsModelComparisonDirection(): Promise<boolean> {
+    try {
+      await requireModelComparisonDirection(this.requireCapability);
+      return true;
+    } catch (error) {
+      if (error instanceof LbbCapabilityError) return false;
+      throw error;
+    }
+  }
+
   /**
    * The models of the graph, one row each, with one column for each test (`GET
    * /v1/evals/models/table`). A column is one exact test with one scoring rule, and a
@@ -1043,7 +1058,8 @@ export class EvalsNamespace {
    * /v1/evals/models/effects`). Choose the measure with `column`, or with `metric`, `label`,
    * `test` and `kind`. A pair is two models that differ in exactly one of data, base, method,
    * parameters or seed with everything else equal and known, or a model and its declared
-   * control. `groups` holds the pairs of each family, the largest difference first
+   * control. `groups` holds the pairs of each family, largest signed difference first
+   * (smallest for `direction: "lower"` on one exact reported `column`)
    * (`limit` pairs, 1 to 200, default 50; `pairs_total` counts all). The verdict of each
    * difference follows the noise rule: a `finding` needs an interval that excludes 0 and a
    * difference larger than the seed or re-run spread of the control. The read never fits a
@@ -1052,7 +1068,7 @@ export class EvalsNamespace {
   modelEffects(
     options: ModelEffectsOptions & CallOptions = {},
   ): Promise<EvalModelEffects> {
-    return modelEffects(this.client, options);
+    return modelEffects(this.client, this.requireCapability, options);
   }
 
   /**
@@ -1076,12 +1092,13 @@ export class EvalsNamespace {
    * creation time, oldest first, with `best_so_far` on the points that set a new best, the
    * model's `decision`, and a colour key by `method` (default) or `baseFamily`. The selector
    * must name exactly one column (`column`, or `metric`, `label`, `test` and `kind`): `400`
-   * otherwise, with the candidate column keys in the message.
+   * otherwise, with the candidate column keys in the message. With `direction`, name one
+   * reported `column` by key; `lower` marks strictly lower records instead of higher ones.
    */
   modelProgress(
     options: ModelProgressOptions & CallOptions = {},
   ): Promise<EvalModelProgressSeries> {
-    return modelProgress(this.client, options);
+    return modelProgress(this.client, this.requireCapability, options);
   }
 
   /**
@@ -1090,12 +1107,13 @@ export class EvalsNamespace {
    * interval that includes 0, paired by LBB or stated by the caller. A model with no
    * interval to the best is `unresolved`: LBB cannot say it is behind. A model whose
    * interval excludes 0 is in neither list. Narrow the columns with `column`, or `metric`,
-   * `label`, `test` and `kind`.
+   * `label`, `test` and `kind`. With `direction`, name one reported `column` by key;
+   * `lower` selects the lowest value. A rank alone is not evidence of superiority.
    */
   modelBest(
-    options: ModelColumnSelector & CallOptions = {},
+    options: ModelRankingOptions & CallOptions = {},
   ): Promise<EvalModelBest> {
-    return modelBest(this.client, options);
+    return modelBest(this.client, this.requireCapability, options);
   }
 
   /**

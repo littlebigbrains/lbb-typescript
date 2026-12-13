@@ -469,6 +469,16 @@ Check operation state before explicitly retrying, because a new request can
 execute and be measured again. A pre-execution `application_usage_unavailable`
 response remains retryable.
 
+## Optional model comparisons
+
+For [comparison reads](https://docs.littlebigbrain.com/sdks/typescript/#compare-models),
+check `client.evals.supportsModelComparison()`. Use `modelTable()` in the target graph.
+With `supportsModelComparisonDirection()` and an explicit caller choice, pass one
+reported column's key and `direction: "lower"` or `"higher"` to `modelProgress`,
+`modelBest` or `modelEffects`. Each call checks both capabilities and its own echo.
+Omitting direction keeps highest-first ranking. Never reverse a partial answer or
+interpret a reported rank as a finding. Read `scan` and the signed differences.
+
 ## Optional workflow execution reads
 
 With workflow execution and batch admission enabled on the server, opt a worker

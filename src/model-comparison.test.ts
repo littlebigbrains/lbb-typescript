@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { LbbClient, type FetchLike } from "./client.js";
-import { LbbError } from "./transport.js";
+import { LbbCapabilityError, LbbError } from "./transport.js";
 import { MODEL_COMPARISON_CAPABILITY } from "./model-comparison.js";
 import {
   type EvalCompareCell,
@@ -17,6 +17,7 @@ import {
   type EvalModelProgressSeries,
   type EvalModelSeeds,
   type EvalModelTable,
+  type ModelRankingOptions,
 } from "./index.js";
 
 // The six comparison reads of models: each call's route and query, what the client does with
@@ -711,6 +712,7 @@ test("every read is a GET with no body, in the graph of the client", async () =>
   for (const call of seen) {
     assert.equal(call.body, undefined);
     assert.equal(call.query.get("graph"), "g1");
+    assert.equal(call.query.has("direction"), false);
   }
 });
 
@@ -769,6 +771,221 @@ test("supportsModelComparison reads the capability of GET /version", async () =>
   assert.equal(MODEL_COMPARISON_CAPABILITY, "model_comparison_reads_v1");
 });
 
+const DIRECTION = "model_comparison_direction_v1";
+const VERSION = {
+  body: { capabilities: [MODEL_COMPARISON_CAPABILITY, DIRECTION] },
+};
+const LOWER = { column: REPORTED_COL, direction: "lower" } as const;
+const LOWER_PROGRESS: EvalModelProgressSeries = {
+  ...PROGRESS,
+  direction: "lower",
+  column: REPORTED,
+  points: PROGRESS.points.map((point, i) => ({
+    ...point,
+    kind: "reported",
+    value: i ? 3 : 8,
+    best_so_far: true,
+  })),
+};
+const LOWER_EFFECTS: EvalModelEffects = {
+  ...EFFECTS,
+  direction: "lower",
+  scan: SCAN_PARTIAL,
+  groups: [
+    {
+      family: "params",
+      pairs: [
+        {
+          ...EFFECTS.groups[0].pairs[0],
+          delta: {
+            ...REPORTED_DELTA,
+            a_value: 3,
+            b_value: 8,
+            value: -5,
+            interval_missing: null,
+            interval: { low: -6, high: 0, method: "stated" },
+          },
+        },
+      ],
+    },
+  ],
+};
+const HIGHER_BEST: EvalModelBest = {
+  ...BEST,
+  direction: "higher",
+  columns: [REPORTED],
+  best: [{ column: REPORTED_COL, best: REPORTED_CELL, candidates: 1 }],
+};
+
+test("direction checks both capabilities once, keeps graph scope and returns server ranking and signed evidence", async () => {
+  const { client: lbb, seen } = client([
+    VERSION,
+    { body: LOWER_PROGRESS },
+    { body: LOWER_EFFECTS },
+    { body: HIGHER_BEST },
+  ]);
+  assert.equal(await lbb.evals.supportsModelComparisonDirection(), true);
+  assert.deepEqual(await lbb.evals.modelProgress(LOWER), LOWER_PROGRESS);
+  assert.deepEqual(
+    await lbb.evals.modelEffects({ ...LOWER, family: "params", limit: 1 }),
+    LOWER_EFFECTS,
+  );
+  assert.deepEqual(
+    await lbb.evals.modelBest({
+      ...LOWER,
+      direction: "higher",
+      kind: "reported",
+    }),
+    HIGHER_BEST,
+  );
+  assert.deepEqual(
+    seen.map((s) => [s.method, s.path, s.query.get("direction")]),
+    [
+      ["GET", "/version", null],
+      ["GET", "/v1/evals/models/progress", "lower"],
+      ["GET", "/v1/evals/models/effects", "lower"],
+      ["GET", "/v1/evals/models/best", "higher"],
+    ],
+  );
+  for (const { query } of seen.slice(1)) {
+    assert.equal(query.get("graph"), "g1");
+    assert.deepEqual(query.getAll("column"), [REPORTED_COL]);
+  }
+  assert.equal(seen[2].query.get("limit"), "1");
+  assert.equal(seen[3].query.get("kind"), "reported");
+});
+
+for (const method of ["modelBest", "modelEffects", "modelProgress"] as const) {
+  test(`${method} gates and checks the echo against the ranking sent, even with changing getters`, async () => {
+    const legacy = {
+      modelBest: BEST,
+      modelEffects: EFFECTS,
+      modelProgress: PROGRESS,
+    };
+    for (const supported of [false, true]) {
+      const { client: lbb, seen } = client([
+        supported
+          ? VERSION
+          : { body: { capabilities: [MODEL_COMPARISON_CAPABILITY] } },
+        { body: legacy[method] },
+      ]);
+      let reads = 0;
+      const request = lbb.evals[method]({
+        column: REPORTED_COL,
+        get direction() {
+          return ++reads === 1 ? LOWER.direction : undefined;
+        },
+      });
+      if (supported) await assert.rejects(request, /direction=lower/);
+      else await assert.rejects(request, LbbCapabilityError);
+      assert.equal(reads, 1);
+      assert.equal(seen[0].path, "/version");
+      assert.equal(seen.length, supported ? 2 : 1);
+      if (supported)
+        assert.deepEqual(seen[1].query.getAll("direction"), ["lower"]);
+    }
+  });
+
+  test(`${method} validates the first selector values, including an unexpected columns option`, async () => {
+    const { client: lbb, seen } = client([]);
+    for (const [field, invalid, valid] of [
+      ["column", "not-a-key", REPORTED_COL],
+      ["kind", "scored", "reported"],
+      ["columns", 1, undefined],
+    ] as const) {
+      let reads = 0;
+      const options = Object.defineProperty({ ...LOWER }, field, {
+        enumerable: true,
+        get: () => (++reads === 1 ? invalid : valid),
+      });
+      await assert.rejects(lbb.evals[method](options), /exact reported column/);
+      assert.equal(reads, 1);
+    }
+    assert.equal(seen.length, 0);
+  });
+}
+
+test("neither capability alone allows a ranked read", async () => {
+  for (const capability of [MODEL_COMPARISON_CAPABILITY, DIRECTION]) {
+    const { client: lbb, seen } = client([
+      { body: { capabilities: [capability] } },
+    ]);
+    assert.equal(await lbb.evals.supportsModelComparisonDirection(), false);
+    await assert.rejects(lbb.evals.modelBest(LOWER), LbbCapabilityError);
+    assert.deepEqual(
+      seen.map((s) => s.path),
+      ["/version"],
+    );
+  }
+});
+
+test("every ranked answer needs the echo, even after success and with no pairs", async () => {
+  const empty = {
+    ...EFFECTS,
+    groups: [],
+    columns: [],
+    models: [],
+    pairs_total: 0,
+  };
+  const { client: lbb, seen } = client([
+    VERSION,
+    { body: { ...empty, direction: "lower" } },
+    { body: empty },
+    { body: HIGHER_BEST },
+    { body: { ...LOWER_PROGRESS, points: [], direction: null } },
+    { body: { ...BEST, direction: "lower" } },
+  ]);
+  assert.equal((await lbb.evals.modelEffects(LOWER)).pairs_total, 0);
+  await assert.rejects(lbb.evals.modelEffects(LOWER), /direction=lower/);
+  await assert.rejects(lbb.evals.modelBest(LOWER), /direction=lower/);
+  await assert.rejects(lbb.evals.modelProgress(LOWER), /direction=lower/);
+  await assert.rejects(lbb.evals.modelBest(LOWER), /column/);
+  assert.equal(seen.length, 6);
+});
+
+test("direction rejects unsupported reads and selectors before any request", async () => {
+  const { client: lbb, seen } = client([]);
+  for (const options of [
+    { direction: "lower", metric: "loss" },
+    { ...LOWER, column: `${REPORTED_COL},` },
+    { ...LOWER, column: ` ${REPORTED_COL}` },
+    { ...LOWER, columns: 1 },
+    { ...LOWER, kind: "scored" },
+    { ...LOWER, direction: "" },
+    { ...LOWER, direction: "LOWER" },
+  ])
+    await assert.rejects(
+      lbb.evals.modelBest(options as ModelRankingOptions),
+      TypeError,
+    );
+  assert.throws(() => lbb.evals.modelTable(LOWER), /direction/);
+  assert.throws(() => lbb.evals.modelSeeds(M1, LOWER), /direction/);
+  assert.throws(
+    () => lbb.evals.modelDiff(M1, M2, { ...LOWER, timeoutMs: 1 }),
+    /direction/,
+  );
+  assert.equal(seen.length, 0);
+});
+
+test("a server refusal of a stale reported key is not a request for the legacy ranking", async () => {
+  const { client: lbb, seen } = client([
+    VERSION,
+    {
+      status: 400,
+      body: { error: { code: "invalid_request", param: "column" } },
+    },
+  ]);
+  await assert.rejects(
+    lbb.evals.modelBest(LOWER),
+    (error: unknown) =>
+      error instanceof LbbError &&
+      error.status === 400 &&
+      error.param === "column" &&
+      error.code === "invalid_request",
+  );
+  assert.equal(seen.length, 2);
+});
+
 // ---- against the contract ------------------------------------------------------------------
 //
 // These two tests wait for the server lane: they run once `contracts/openapi.json` lists the six
@@ -778,11 +995,14 @@ test("supportsModelComparison reads the capability of GET /version", async () =>
 // lacks, every required field present, every enum value one of its values.
 
 type Spec = {
-  paths: Record<
-    string,
-    Record<string, { parameters?: { name: string; in: string }[] }>
-  >;
+  paths: Record<string, Record<string, { parameters?: QueryParameter[] }>>;
   components: { schemas: Record<string, Json> };
+};
+type QueryParameter = {
+  name: string;
+  in: string;
+  required?: boolean;
+  schema?: Json;
 };
 type Json = Record<string, any>;
 
@@ -908,6 +1128,25 @@ test(
   },
 );
 
+test("only the three ranking reads have an optional direction query", () => {
+  const ranking = ["effects", "progress", "best"];
+  for (const name of ["table", "diff", "seeds", ...ranking]) {
+    const parameters =
+      SPEC.paths[`/v1/evals/models/${name}`].get.parameters ?? [];
+    const direction = parameters.filter(
+      (p) => p.in === "query" && p.name === "direction",
+    );
+    assert.equal(direction.length, ranking.includes(name) ? 1 : 0, name);
+    if (ranking.includes(name)) {
+      assert.equal(direction[0].required ?? false, false);
+      assert.equal(
+        direction[0].schema?.$ref,
+        "#/components/schemas/EvalCompareDirection",
+      );
+    }
+  }
+});
+
 test(
   "the answers of these tests are valid against the schemas of the contract",
   {
@@ -924,6 +1163,9 @@ test(
       ["EvalModelSeeds", SEEDS],
       ["EvalModelProgressSeries", PROGRESS],
       ["EvalModelBest", BEST],
+      ["EvalModelEffects", LOWER_EFFECTS],
+      ["EvalModelProgressSeries", LOWER_PROGRESS],
+      ["EvalModelBest", HIGHER_BEST],
     ];
     for (const [name, answer] of answers) {
       const found: string[] = [];
