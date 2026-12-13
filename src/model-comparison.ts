@@ -43,6 +43,11 @@ import type { CallOptions } from "./transport.js";
  * {@link EvalsNamespace.supportsModelComparison}.
  */
 export const MODEL_COMPARISON_CAPABILITY = "model_comparison_reads_v1";
+export const MODEL_COMPARISON_DIRECTION_CAPABILITY =
+  "model_comparison_direction_v1";
+
+/** A caller's ranking for this read, not a stored property of the scorer. */
+export type EvalCompareDirection = "higher" | "lower";
 
 /** Columns a read of the table names or shows at most. */
 export const MODEL_TABLE_COLUMNS_MAX = 50;
@@ -486,7 +491,7 @@ export interface EvalEffectPair {
   warnings?: EvalCompareWarning[];
 }
 
-/** The pairs of one family, the largest difference first. */
+/** The pairs of one family in server order (smallest signed delta first for `lower`). */
 export interface EvalEffectGroup {
   /** `data`, `base`, `method`, `params` or `seed`; a `declared_control` pair that differs in several families is in `several`, and one that differs in none is in `none`. */
   family: string;
@@ -495,6 +500,7 @@ export interface EvalEffectGroup {
 
 /** `GET /v1/evals/models/effects` */
 export interface EvalModelEffects {
+  direction?: EvalCompareDirection | null;
   /** `eval_model_effects`. */
   object: string;
   columns: EvalCompareColumn[];
@@ -567,6 +573,7 @@ export interface EvalProgressPoint {
 
 /** `GET /v1/evals/models/progress` */
 export interface EvalModelProgressSeries {
+  direction?: EvalCompareDirection | null;
   /** `eval_model_progress`. */
   object: string;
   column: EvalCompareColumn;
@@ -597,12 +604,13 @@ export interface EvalBestEntry {
   candidates: number;
   /** Models whose difference to the best has an interval that includes 0 (paired, or one the caller stated). */
   tied?: EvalBestTie[];
-  /** Models with no paired interval to the best one: LBB cannot say they are behind it. */
+  /** Models with no difference interval to the best one: LBB cannot say they are behind it. */
   unresolved?: EvalBestTie[];
 }
 
 /** `GET /v1/evals/models/best` */
 export interface EvalModelBest {
+  direction?: EvalCompareDirection | null;
   /** `eval_model_best`. */
   object: string;
   columns: EvalCompareColumn[];
@@ -672,8 +680,15 @@ export interface ModelTableOptions {
   cursor?: string;
 }
 
+/** `modelBest`, `modelProgress` and `modelEffects` alone support ranking. */
+export interface ModelRankingOptions extends ModelColumnSelector {
+  /** Choose a ranking for one exact reported `column` from the table. Other filters must match.
+   * Omit for the original highest-first reads. Never changes the sign of a delta or interval. */
+  direction?: EvalCompareDirection;
+}
+
 /** `modelEffects`: the column selector, the family and the number of pairs. */
-export interface ModelEffectsOptions extends ModelColumnSelector {
+export interface ModelEffectsOptions extends ModelRankingOptions {
   /** Only pairs that differ in this family. */
   family?: "data" | "base" | "method" | "params" | "seed";
   /** Pairs to list, 1 to 200 (default 50). */
@@ -681,7 +696,7 @@ export interface ModelEffectsOptions extends ModelColumnSelector {
 }
 
 /** `modelProgress`: the column selector (it must name exactly one column) and the colouring. */
-export interface ModelProgressOptions extends ModelColumnSelector {
+export interface ModelProgressOptions extends ModelRankingOptions {
   /** `method` (default) or `base_family`. */
   colorBy?: "method" | "base_family";
 }
@@ -694,9 +709,60 @@ function required(value: string, name: string): string {
   return value;
 }
 
-function selectorQuery(selector: ModelColumnSelector) {
-  const { column, metric, label, test, kind } = selector;
-  return { column, metric, label, test, kind };
+// Structural typing (and plain JS) can pass a ranking to a read that cannot apply it.
+function rejectDirection(options: object) {
+  if ("direction" in options && options.direction !== undefined)
+    throw new TypeError(
+      "direction applies only to modelProgress, modelBest and modelEffects",
+    );
+}
+
+type RequireCapability = (capability: string) => Promise<void>;
+
+export async function requireModelComparisonDirection(
+  requireCapability: RequireCapability,
+): Promise<void> {
+  // Both checks use the client's one cached GET /version.
+  await requireCapability(MODEL_COMPARISON_CAPABILITY);
+  await requireCapability(MODEL_COMPARISON_DIRECTION_CAPABILITY);
+}
+
+// Plain JS or structural typing can supply the table-only `columns` option.
+// Capture it alongside the wire fields, without forwarding it to the request.
+type RankingCallOptions = CallOptions & { columns?: unknown };
+
+async function rankedRead<
+  T extends EvalModelProgressSeries | EvalModelBest | EvalModelEffects,
+>(
+  requireCapability: RequireCapability,
+  query: ModelRankingOptions,
+  columnCount: unknown,
+  read: () => Promise<T>,
+): Promise<T> {
+  // Validate exactly what will be sent, even when the caller uses getters.
+  const { direction, column, kind } = query;
+  if (direction === undefined) return read();
+  if (direction !== "higher" && direction !== "lower")
+    throw new TypeError("direction must be higher or lower");
+  if (
+    typeof column !== "string" ||
+    !/^col_[0-9a-fA-F]{24}$/.test(column) ||
+    columnCount !== undefined ||
+    (kind !== undefined && kind !== "reported")
+  )
+    throw new TypeError("direction requires one exact reported column key");
+  await requireModelComparisonDirection(requireCapability);
+  const answer = await read();
+  // Older servers can ignore query parameters. Check even an empty or partial read.
+  if (answer?.direction !== direction)
+    throw new Error(`Server did not acknowledge direction=${direction}`);
+  const columns = "column" in answer ? [answer.column] : answer.columns;
+  if (
+    columns.length > 1 ||
+    columns.some((c) => c.key !== column || c.kind !== "reported")
+  )
+    throw new Error("Server ranked a different or non-reported column");
+  return answer;
 }
 
 /** `GET /v1/evals/models/table` */
@@ -704,6 +770,7 @@ export function modelTable(
   client: LbbClient,
   options: ModelTableOptions & CallOptions = {},
 ): Promise<EvalModelTable> {
+  rejectDirection(options);
   const {
     source,
     status,
@@ -782,6 +849,7 @@ export function modelDiff(
   b: string,
   opts: CallOptions = {},
 ): Promise<EvalModelDiff> {
+  rejectDirection(opts);
   return client.request("GET", "/v1/evals/models/diff", {
     ...opts,
     query: { a: required(a, "a"), b: required(b, "b") },
@@ -791,17 +859,28 @@ export function modelDiff(
 /** `GET /v1/evals/models/effects` */
 export function modelEffects(
   client: LbbClient,
-  options: ModelEffectsOptions & CallOptions = {},
+  requireCapability: RequireCapability,
+  options: ModelEffectsOptions & RankingCallOptions = {},
 ): Promise<EvalModelEffects> {
-  const { column, metric, label, test, kind, family, limit, ...opts } = options;
-  return client.request("GET", "/v1/evals/models/effects", {
-    ...opts,
-    query: {
-      ...selectorQuery({ column, metric, label, test, kind }),
-      family,
-      limit,
-    },
-  });
+  const {
+    column,
+    columns,
+    metric,
+    label,
+    test,
+    kind,
+    direction,
+    family,
+    limit,
+    ...opts
+  } = options;
+  const query = { column, metric, label, test, kind, direction, family, limit };
+  return rankedRead(requireCapability, query, columns, () =>
+    client.request<EvalModelEffects>("GET", "/v1/evals/models/effects", {
+      ...opts,
+      query,
+    }),
+  );
 }
 
 /** `GET /v1/evals/models/seeds` */
@@ -810,41 +889,64 @@ export function modelSeeds(
   id: string,
   options: ModelColumnSelector & CallOptions = {},
 ): Promise<EvalModelSeeds> {
+  rejectDirection(options);
   const { column, metric, label, test, kind, ...opts } = options;
   return client.request("GET", "/v1/evals/models/seeds", {
     ...opts,
-    query: {
-      id: required(id, "id"),
-      ...selectorQuery({ column, metric, label, test, kind }),
-    },
+    query: { id: required(id, "id"), column, metric, label, test, kind },
   });
 }
 
 /** `GET /v1/evals/models/progress` */
 export function modelProgress(
   client: LbbClient,
-  options: ModelProgressOptions & CallOptions = {},
+  requireCapability: RequireCapability,
+  options: ModelProgressOptions & RankingCallOptions = {},
 ): Promise<EvalModelProgressSeries> {
-  const { column, metric, label, test, kind, colorBy, ...opts } = options;
-  return client.request("GET", "/v1/evals/models/progress", {
-    ...opts,
-    query: {
-      ...selectorQuery({ column, metric, label, test, kind }),
-      color_by: colorBy,
-    },
-  });
+  const {
+    column,
+    columns,
+    metric,
+    label,
+    test,
+    kind,
+    direction,
+    colorBy,
+    ...opts
+  } = options;
+  const query = {
+    column,
+    metric,
+    label,
+    test,
+    kind,
+    direction,
+    color_by: colorBy,
+  };
+  return rankedRead(requireCapability, query, columns, () =>
+    client.request<EvalModelProgressSeries>(
+      "GET",
+      "/v1/evals/models/progress",
+      { ...opts, query },
+    ),
+  );
 }
 
 /** `GET /v1/evals/models/best` */
 export function modelBest(
   client: LbbClient,
-  options: ModelColumnSelector & CallOptions = {},
+  requireCapability: RequireCapability,
+  options: ModelRankingOptions & RankingCallOptions = {},
 ): Promise<EvalModelBest> {
-  const { column, metric, label, test, kind, ...opts } = options;
-  return client.request("GET", "/v1/evals/models/best", {
-    ...opts,
-    query: selectorQuery({ column, metric, label, test, kind }),
-  });
+  const { column, columns, metric, label, test, kind, direction, ...opts } =
+    options;
+  const query = { column, metric, label, test, kind, direction };
+  return rankedRead(requireCapability, query, columns, () =>
+    client.request<EvalModelBest>("GET", "/v1/evals/models/best", {
+      ...opts,
+      query,
+    }),
+  );
 }
 
 /**

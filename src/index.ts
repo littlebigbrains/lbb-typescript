@@ -297,6 +297,7 @@ export type {
   EvalCompareChange,
   EvalCompareColumn,
   EvalCompareDelta,
+  EvalCompareDirection,
   EvalCompareEvidence,
   EvalCompareEvidenceBasis,
   EvalCompareFamily,
@@ -336,6 +337,7 @@ export type {
   ModelColumnSelector,
   ModelEffectsOptions,
   ModelProgressOptions,
+  ModelRankingOptions,
   ModelTableOptions,
 } from "./model-comparison.js";
 export { syncModelJournal } from "./model-run.js";

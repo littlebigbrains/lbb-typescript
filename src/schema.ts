@@ -1165,7 +1165,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The best model of each column, and the models that tie with it. A model is tied when its delta to the best has a paired interval that includes 0; a model with no paired interval to the best is `unresolved`, because LBB cannot say it is behind. Columns come from `column`, or `metric`, `label`, `test` and `kind`, at most 50. Needs the capability `model_comparison_reads_v1` */
+        /** The highest value of each column (lowest for `direction=lower`), then earliest model creation and id. A model is tied when the difference from the winner (winner minus model) has a paired or stated interval that includes 0. No difference interval means `unresolved`, even for equal values. Columns come from `column`, or `metric`, `label`, `test` and `kind`, at most 50. Needs the capability `model_comparison_reads_v1` */
         get: operations["get_v1_evals_models_best"];
         put?: never;
         post?: never;
@@ -1233,7 +1233,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pairs of models that differ in one factor, with the effect on one measure. A pair is two models that differ in exactly one of the counted families (data, base, method, parameters, seed) with the other four equal and known, or a model and its declared control. `column`, or `metric` with `label`, `test` and `kind`, chooses the measure; at most 10 columns. Pairs are grouped by family, the largest delta first. Each delta has a verdict: a `finding` needs a paired interval that excludes 0, a known seed or re-run spread of the control that the delta exceeds, and exactly one differing counted family with every counted family known; a single seed, several factors or an unknown factor give `unconfirmed`, never a finding. It never fits a model across runs. Needs the capability `model_comparison_reads_v1` */
+        /** Pairs of models that differ in one factor, with the effect on one measure. A pair is two models that differ in exactly one of the counted families (data, base, method, parameters, seed) with the other four equal and known, or a model and its declared control. `column`, or `metric` with `label`, `test` and `kind`, chooses the measure; at most 10 columns. The largest signed deltas (smallest for `direction=lower`) are selected before grouping by family, always `a` minus `b`. Each delta has a verdict: a `finding` needs a paired interval that excludes 0, a known seed or re-run spread of the control that the delta exceeds, and exactly one differing counted family with every counted family known; a single seed, several factors or an unknown factor give `unconfirmed`, never a finding. It never fits a model across runs. Needs the capability `model_comparison_reads_v1` */
         get: operations["get_v1_evals_models_effects"];
         put?: never;
         post?: never;
@@ -1403,7 +1403,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One column over time: a point for each model at its creation time, oldest first, and which points set a new best. Points are coloured by method or by base family (at most five colours, then `other`) and carry the owner's decision. The column must be one: name it with `column`, or with `metric`, `label`, `test` and `kind` such that exactly one column matches (400 otherwise, naming the candidates). Needs the capability `model_comparison_reads_v1` */
+        /** One column over time: a point for each model at its creation time, oldest first, and which points set a strictly higher record (strictly lower for `direction=lower`). Points are coloured by method or by base family (at most five colours, then `other`) and carry the owner's decision. The column must be one: name it with `column`, or with `metric`, `label`, `test` and `kind` such that exactly one column matches (400 otherwise, naming the candidates). Needs the capability `model_comparison_reads_v1` */
         get: operations["get_v1_evals_models_progress"];
         put?: never;
         post?: never;
@@ -8651,8 +8651,8 @@ export interface components {
              */
             tied?: components["schemas"]["EvalBestTie"][];
             /**
-             * @description Models with no paired interval to the best one: LBB cannot say they are
-             *     behind it.
+             * @description Models with neither a paired nor a stated difference interval to the best
+             *     one: LBB cannot say they are behind it.
              */
             unresolved?: components["schemas"]["EvalBestTie"][];
         };
@@ -9569,6 +9569,12 @@ export interface components {
             verdict: components["schemas"]["EvalCompareVerdict"];
             warnings?: components["schemas"]["EvalCompareWarning"][];
         };
+        /**
+         * @description The caller's ranking for this read, not a property of the scorer or column.
+         *     Neither choice changes values, the sign of a difference or its evidence.
+         * @enum {string}
+         */
+        EvalCompareDirection: "higher" | "lower";
         /** @description The evidence behind a cell: where the number comes from. */
         EvalCompareEvidence: {
             arm?: string | null;
@@ -10261,7 +10267,7 @@ export interface components {
          * @enum {string}
          */
         EvalEffectBasis: "one_factor" | "declared_control";
-        /** @description The pairs of one family, the largest delta first. */
+        /** @description The pairs of one family, largest signed delta first (smallest for `lower`). */
         EvalEffectGroup: {
             /**
              * @description `data`, `base`, `method`, `params` or `seed`; a `declared_control` pair that
@@ -12085,6 +12091,7 @@ export interface components {
         EvalModelBest: {
             best: components["schemas"]["EvalBestEntry"][];
             columns: components["schemas"]["EvalCompareColumn"][];
+            direction?: null | components["schemas"]["EvalCompareDirection"];
             models: components["schemas"]["EvalCompareModel"][];
             /** @description `eval_model_best`. */
             object: string;
@@ -12246,6 +12253,7 @@ export interface components {
         /** @description `GET /v1/evals/models/effects` */
         EvalModelEffects: {
             columns: components["schemas"]["EvalCompareColumn"][];
+            direction?: null | components["schemas"]["EvalCompareDirection"];
             groups: components["schemas"]["EvalEffectGroup"][];
             /** @description The models that the pairs name. */
             models: components["schemas"]["EvalCompareModel"][];
@@ -12508,6 +12516,7 @@ export interface components {
             /** @description The colour keys that points use: at most five, then `other`. */
             colors: string[];
             column: components["schemas"]["EvalCompareColumn"];
+            direction?: null | components["schemas"]["EvalCompareDirection"];
             /** @description `eval_model_progress`. */
             object: string;
             /** @description Oldest first. A model with more than one run on the column shows its latest. */
@@ -43478,6 +43487,8 @@ export interface operations {
                 test?: string;
                 /** @description `scored` or `reported` */
                 kind?: string;
+                /** @description Caller-selected ranking, not scorer metadata. Requires `model_comparison_direction_v1` on `GET /version` and one exact `column` key of a reported result from the table. Filters must match. A stale, scored, ambiguous or multiple selection is a 400. Check the matching top-level `direction` echo even on empty answers. Omit for the original highest-first ranking with no echo. Never changes the sign of a value, delta or interval. */
+                direction?: components["schemas"]["EvalCompareDirection"];
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -44068,6 +44079,8 @@ export interface operations {
                 test?: string;
                 /** @description `scored` or `reported` */
                 kind?: string;
+                /** @description Caller-selected ranking, not scorer metadata. Requires `model_comparison_direction_v1` on `GET /version` and one exact `column` key of a reported result from the table. Filters must match. A stale, scored, ambiguous or multiple selection is a 400. Check the matching top-level `direction` echo even on empty answers. Omit for the original highest-first ranking with no echo. Never changes the sign of a value, delta or interval. */
+                direction?: components["schemas"]["EvalCompareDirection"];
                 /** @description Only pairs that differ in this family */
                 family?: string;
                 /** @description Pairs to list, 1 to 200 (default 50) */
@@ -45548,6 +45561,8 @@ export interface operations {
                 test?: string;
                 /** @description `scored` or `reported` */
                 kind?: string;
+                /** @description Caller-selected ranking, not scorer metadata. Requires `model_comparison_direction_v1` on `GET /version` and one exact `column` key of a reported result from the table. Filters must match. A stale, scored, ambiguous or multiple selection is a 400. Check the matching top-level `direction` echo even on empty answers. Omit for the original highest-first ranking with no echo. Never changes the sign of a value, delta or interval. */
+                direction?: components["schemas"]["EvalCompareDirection"];
                 /** @description `method` (default) or `base_family` */
                 color_by?: string;
             };
