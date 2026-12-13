@@ -5,6 +5,11 @@
 // line and word and its box on the page, and `documents.link` links the codes
 // the documents mention to the entries that define them.
 import type { LbbClient } from "./client.js";
+import {
+  requestUploadUrl,
+  type FileUploadUrl,
+  type FileUploadUrlRequest,
+} from "./eval-intake.js";
 import type { CallOptions } from "./transport.js";
 import type { Schemas } from "./types.js";
 
@@ -240,6 +245,24 @@ export class FilesNamespace {
       rawBody: data,
       contentType: uploadContentType(data, contentType),
     });
+  }
+
+  /**
+   * A signed URL to upload one File without the client's own credential
+   * (`POST /v1/files/upload-url`), for a caller that cannot stream the bytes
+   * itself, such as an agent on a hosted endpoint: send the bytes in the body
+   * of a `PUT` to the URL. The URL takes exactly the bytes named here (their
+   * size and SHA-256), for 15 minutes, and stores the File as `upload` does. It
+   * needs the server's setting `LBB_EXAMPLES_DATASETS` on for the environment
+   * (else `409 examples_not_enabled`). **The URL is a credential: do not log
+   * it** (see `redactUploadUrl`). With `batch: true` it takes an archive, which
+   * is stored as one File; an import turns its entries into items.
+   */
+  uploadUrl(
+    request: FileUploadUrlRequest,
+    opts: CallOptions = {},
+  ): Promise<FileUploadUrl> {
+    return requestUploadUrl(this.client, request, opts);
   }
 
   /**

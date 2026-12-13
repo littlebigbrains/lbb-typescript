@@ -11,6 +11,11 @@
 // reading the client returns: an enum is a union of its values, and a field the
 // server leaves out is optional.
 import type { LbbClient, Schemas } from "./client.js";
+import {
+  requestImport,
+  type EvalExamplesImported,
+  type EvalExamplesImportRequest,
+} from "./eval-intake.js";
 import type { CallOptions } from "./transport.js";
 
 /** `ds_…`-scoped examples, by the status a person gave them. */
@@ -812,5 +817,27 @@ export class EvalExamplesNamespace {
         this.client.idempotencyKey("eval-examples.adjudicate"),
       body: request,
     });
+  }
+
+  /**
+   * Bring items into a dataset from Files, an archive, another dataset, a
+   * COCO file or a JSON Lines file (`POST /v1/evals/examples/import`), at most
+   * 500 items an import. **Preview first:** with `dry_run: true` nothing is
+   * written and the answer has the counts (`read`, `created`, `updated`,
+   * `unchanged`), a sample of three items as they would be saved, the rights
+   * the items get (data trains by default) and the mapping with its defaults
+   * filled in. A label no profile label takes is in `unmapped_labels` and the
+   * import is refused unless `mapping.drop_unmapped`. Without `dry_run` the
+   * items are saved in batches of 50 by the same rules as {@link save}, and an
+   * existing item with the same key is replaced by its new state. The client
+   * sends an idempotency key (or yours): the same import with the same key
+   * writes nothing twice. Needs the server's `LBB_EXAMPLES_DATASETS` setting
+   * on for the environment.
+   */
+  importExamples(
+    request: EvalExamplesImportRequest,
+    opts: CallOptions = {},
+  ): Promise<EvalExamplesImported> {
+    return requestImport(this.client, request, opts);
   }
 }

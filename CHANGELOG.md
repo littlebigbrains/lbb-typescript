@@ -40,6 +40,54 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
   `LbbCapabilityError` on a server without the route, so a 404 is never read as no data. They read the live dataset only:
   no call takes a version. A server where the examples setting is off answers `409 examples_not_enabled`; a sum over
   values in two units, `400 measurement_units_mixed`.
+- Make the dataset version that was previewed. `client.evals.versions.create(request, options)` takes
+  `expectedCommitSeq`, `expectedGraphEpoch` and `expectedProfileRev` (a canonical decimal string, or a safe
+  integer; a number JavaScript cannot hold exactly is a `RangeError` before a request is sent). All three or none:
+  the server answers 400 to a partial pin and the client throws a `TypeError` before it sends (a client scoped with
+  an epoch supplies the epoch itself). They go in the query of `POST /v1/evals/releases` and never in the body, so
+  the request that an idempotency key binds is the same. A moved head or profile is `409 release_head_moved` and a
+  graph made again `409 graph_epoch_changed`; in both nothing was bound, queued or written. A retry with the same
+  key and the same pin after the head moved answers the version the first call froze; the same key with a new pin
+  is `409 release_head_moved`, so use a new key for a new preview. Rights are read when the build job runs, so the
+  built version can keep out more than the preview showed. `client.evals.versions.pinOf(preview)` reads the three values from the
+  answer of a `dry_run` create (it throws when the answer lacks one and never fills a value in). A pinned call
+  needs the server capability `dataset_versions_pin_v1` and throws `LbbCapabilityError` without it, because a
+  server that lacks it would ignore the query and freeze the head. A client scoped with
+  `withScope({ expectedGraphEpoch })` keeps its epoch: a pin with another epoch is a `RangeError`. A create
+  without the three options is the request that has always worked. The answers of a dataset version carry
+  `graph_epoch` (a canonical decimal string) and `profile_rev`; `as_of_commit_seq`, `graph_epoch` and `profile_rev` are
+  typed as a number or a canonical string, and `pinOf` refuses a number that JavaScript cannot hold exactly.
+- A failed read of the server's capabilities (`GET /version`) is no longer remembered: the next call that needs a
+  capability reads it again, instead of failing for the life of the client.
+- `client.endpointUrl` (the origin and path of `baseUrl`, with no credentials, query or fragment, and no trailing
+  slash; `undefined` for a `baseUrl` that is not an absolute URL) and `client.environmentSlug` (the environment the
+  client is scoped to) name the server a client talks to, for a host that asks a person to confirm a write.
+
+- Dataset versions, rights, upload URLs and import for datasets of kind `examples`, from a server that has
+  them (capabilities `dataset_versions_v1`, `dataset_rights_v1`, `examples_import_v1` and `file_upload_url_v1`;
+  an older server answers 404 `not_found`, and a server whose `LBB_EXAMPLES_DATASETS` setting is off for the
+  environment answers 409 `examples_not_enabled`). `client.evals.versions` freezes a dataset at one commit:
+  `create(request)` (`POST /v1/evals/releases`) previews with `dry_run: true`, which writes nothing and answers
+  the counts by split, the leak check, the rights result of each checked use, every item kept for tests only
+  (`root.test_only`) and every item left out (`root.excluded`) with the node, policy, rule and sentence that
+  decided, or a `refusal`; without `dry_run` it queues the version, built in the background, and sends an
+  idempotency key. `list`, `get`, `wait` (read until the version is `visible` or `failed`; throws a
+  `TimeoutError` after 10 minutes), `pages` and `rows` read it. A dataset version is `rel_…` on the wire, and
+  the methods take a `version` and send it as the query field `release`. `client.evals.rights` has `draft`
+  (a "do not train" mark, `effect: "prohibit"`, applies at once to the dataset or a File and everything derived
+  from it; a permission stays a draft), `getDraft` and `check` (one use for the whole dataset, one `item` or one
+  `version`, with the policies that decided and the first 20 denied items). The client has no method that
+  signs a grant: signing is for an admin in the console, and a hosted environment cannot prove an admin yet
+  (`403 rights_needs_admin`). `client.files.uploadUrl({ name, bytes, sha256, media, batch? })`
+  (`POST /v1/files/upload-url`) answers a signed URL that takes exactly those bytes in a `PUT` for 15 minutes;
+  the URL is a credential, and `redactUploadUrl(url)` gives a form that is safe to log.
+  `client.evals.examples.importExamples({ dataset, source, mapping?, dry_run?, via? })`
+  (`POST /v1/evals/examples/import`) brings items in from Files, an archive, another dataset, a COCO file or a
+  JSON Lines file, at most 500 items a call (`source.offset` and `source.limit` take a window of a larger
+  source, and the answer's `next_offset` is where the next call starts); `dry_run: true` answers the counts,
+  a sample of three items, the rights and the mapping without writing. The types are written by hand until the
+  generated contract has the routes (`eval-versions-routes.test.ts` skips each route that the contract
+  lacks).
 
 ## 0.41.0 (2026-12-12)
 

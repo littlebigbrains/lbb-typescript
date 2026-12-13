@@ -481,6 +481,26 @@ export class LbbClient {
     return this.expectedGraphEpoch;
   }
 
+  /**
+   * The endpoint this client sends to: scheme, host, port and path of `baseUrl`,
+   * with no credentials, query or fragment, and no trailing slash. It names the
+   * server, so a host that asks a person to confirm a write can tie the
+   * confirmation to it. `undefined` when `baseUrl` is not an absolute URL.
+   */
+  get endpointUrl(): string | undefined {
+    try {
+      const url = new URL(this.baseUrl);
+      return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The environment (its slug) this client is scoped to, when it names one. */
+  get environmentSlug(): string | undefined {
+    return this.environment;
+  }
+
   withScope(scope: {
     graph?: string;
     environment?: string;
@@ -1211,15 +1231,21 @@ export class LbbClient {
     this.capabilities ??= this.request<Schemas["VersionResponse"]>(
       "GET",
       "/version",
-    ).then(
-      (version) =>
-        new Set(
-          Array.isArray(version?.capabilities) &&
-            version.capabilities.every((item) => typeof item === "string")
-            ? version.capabilities
-            : [],
-        ),
-    );
+    )
+      .then(
+        (version) =>
+          new Set(
+            Array.isArray(version?.capabilities) &&
+              version.capabilities.every((item) => typeof item === "string")
+              ? version.capabilities
+              : [],
+          ),
+      )
+      .catch((error: unknown) => {
+        // A read that failed says nothing about the server: the next call reads again.
+        this.capabilities = undefined;
+        throw error;
+      });
     if (!(await this.capabilities).has(capability)) {
       throw new LbbCapabilityError(capability);
     }
