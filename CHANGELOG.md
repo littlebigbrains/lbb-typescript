@@ -2,7 +2,7 @@
 
 All notable changes to the `@littlebigbrain/client` package are documented here.
 
-## Unreleased
+## 0.43.0 (2026-12-15)
 
 - GPU sandboxes. `sandboxes.gpu({ gpu, maxEur, networkMode: "supplier_open" })` makes a sandbox with the template
   `lbb/python-gpu`, requires the cap and the consent before it sends anything, sends an idempotency key and waits
