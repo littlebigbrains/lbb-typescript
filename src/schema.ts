@@ -4236,6 +4236,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sandboxes/gpu-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The GPU types a GPU sandbox can have now, from the supplier's live catalog: the type, the memory of one GPU, the hourly price in the currency of the account (the supplier's price with the margin of GPU runs; a EUR price includes VAT) and the approved EU regions with their stock, cheapest first. 409 `sandbox_gpu_not_enabled` for an environment that has no GPU sandboxes, 503 `sandbox_unavailable` when the catalog cannot be read */
+        get: operations["get_v1_sandboxes_gpu_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sandboxes/resume": {
         parameters: {
             query?: never;
@@ -23741,6 +23758,11 @@ export interface components {
              * @description Idle seconds before the sandbox stops, 30 to 3,600.
              */
             auto_stop_seconds: number;
+            /**
+             * @description What runs the machine of the sandbox: `runpod` for a GPU sandbox (a pod
+             *     of the GPU supplier). Absent for a CPU sandbox: the backend of the cell.
+             */
+            backend?: string | null;
             cost?: null | components["schemas"]["SandboxCost"];
             /**
              * Format: int64
@@ -23784,6 +23806,7 @@ export interface components {
              *     `expires_at` rounds down to seconds.
              */
             expires_at_ms?: number | null;
+            gpu?: null | components["schemas"]["SandboxGpu"];
             /** @description `sbx_`, an opaque id. */
             id: string;
             /** @description `run` for a sandbox made by a create with `run`, else `sandbox`. */
@@ -23799,9 +23822,11 @@ export interface components {
              *     switch does not send it: a client that reads an older server finds the field absent.
              */
             network?: boolean;
+            network_mode?: null | components["schemas"]["SandboxNetworkMode"];
             /** @description `sandbox`. */
             object: string;
             owner?: null | components["schemas"]["SandboxOwner"];
+            price?: null | components["schemas"]["SandboxGpuPrice"];
             /**
              * Format: int64
              * @description When the guest of the latest run first answered, Unix milliseconds, by the clock
@@ -23809,6 +23834,13 @@ export interface components {
              *     `started_ms`, and absent for a run whose guest never answered.
              */
             ready_ms?: number | null;
+            /** @description The region of the pod of a GPU sandbox. Absent for a CPU sandbox. */
+            region?: string | null;
+            /**
+             * @description Whether a stop keeps the workspace for a resume: `false` for a GPU
+             *     sandbox, whose stop ends it. Absent for a CPU sandbox, which resumes.
+             */
+            resumable?: boolean | null;
             run?: null | components["schemas"]["SandboxRunSummary"];
             /**
              * Format: int64
@@ -23820,6 +23852,7 @@ export interface components {
              */
             started_ms?: number | null;
             status: components["schemas"]["SandboxStatus"];
+            status_detail?: null | components["schemas"]["SandboxStatusDetail"];
             /**
              * @description What went wrong, in words, for a sandbox whose start failed for a cause
              *     of its own: a file of its template is gone or cannot be copied in (it
@@ -24114,6 +24147,7 @@ export interface components {
              *     never billed.
              */
             estimate_micro_usd: number;
+            max?: null | components["schemas"]["Money"];
             /**
              * Format: int64
              * @description The interval that runs now, up to the time of the read. It becomes
@@ -24126,6 +24160,7 @@ export interface components {
              *     cost.
              */
             settled_micro_usd: number;
+            so_far?: null | components["schemas"]["Money"];
         };
         /**
          * @description `POST /v1/sandboxes`: create a sandbox. With `run` it is the L1 shortcut:
@@ -24145,6 +24180,15 @@ export interface components {
              */
             expires_in_seconds?: number | null;
             limits?: null | components["schemas"]["SandboxLimitsInput"];
+            /**
+             * Format: double
+             * @description A GPU sandbox: the most it may cost, in the currency of the account,
+             *     with at most 2 decimals: more than 0 and at most 500. Required for a GPU
+             *     sandbox; the balance holds all of it before the pod is made (402
+             *     `balance_insufficient` when it cannot). The sandbox ends before it costs
+             *     more. A CPU sandbox refuses it.
+             */
+            max_eur?: number | null;
             /** @description Up to 16 keys: a key of 40 characters at most, a value of 500. */
             metadata?: {
                 [key: string]: string;
@@ -24164,6 +24208,13 @@ export interface components {
              *     or of the environment never changes a sandbox that exists.
              */
             network?: boolean | null;
+            network_mode?: null | components["schemas"]["SandboxNetworkMode"];
+            /**
+             * @description A GPU sandbox: the region of its pod, one of the regions
+             *     `GET /v1/sandboxes/gpu-options` lists for the GPU type. Left out: the
+             *     server takes the first approved region with stock.
+             */
+            region?: string | null;
             run?: null | components["schemas"]["SandboxRunRequest"];
             /** @description A template name (its newest version) or id; `lbb/python` by default. */
             template?: string | null;
@@ -24287,6 +24338,56 @@ export interface components {
          */
         SandboxFileType: "file" | "directory";
         /**
+         * @description One GPU of a sandbox: the GPU type of the supplier's catalog
+         *     (`GET /v1/sandboxes/gpu-options`) and the count, which is 1.
+         */
+        SandboxGpu: {
+            /**
+             * Format: int32
+             * @description GPUs: exactly 1. Another count is 400 `sandbox_limits_invalid`.
+             */
+            count: number;
+            /** @description The GPU type, as `GET /v1/sandboxes/gpu-options` names it. */
+            type: string;
+        };
+        /** @description One GPU type a GPU sandbox can have, from the supplier's live catalog. */
+        SandboxGpuOption: {
+            /**
+             * Format: int32
+             * @description The memory of one GPU in GB.
+             */
+            memory_gb: number;
+            price: components["schemas"]["SandboxGpuPrice"];
+            /** @description The approved EU regions of the type, with their stock now. */
+            regions: components["schemas"]["SandboxGpuRegion"][];
+            /** @description The GPU type to pass as `limits.gpu.type`. */
+            type: string;
+        };
+        /**
+         * @description `GET /v1/sandboxes/gpu-options`: the GPU types a GPU sandbox can have now,
+         *     cheapest first. 409 `sandbox_gpu_not_enabled` for an environment that has
+         *     no GPU sandboxes.
+         */
+        SandboxGpuOptionList: {
+            data: components["schemas"]["SandboxGpuOption"][];
+            /** @description `list`. */
+            object: string;
+        };
+        /**
+         * @description The hourly price of a GPU sandbox, in the currency of the account: the
+         *     supplier's price with the margin of GPU runs. A EUR price includes VAT. A
+         *     sandbox keeps the price it was made with.
+         */
+        SandboxGpuPrice: {
+            per_hour: components["schemas"]["Money"];
+        };
+        /** @description Where a GPU type has stock now. */
+        SandboxGpuRegion: {
+            /** @description The region (a data center of the supplier) to pass as `region`. */
+            id: string;
+            stock: components["schemas"]["ComputeStock"];
+        };
+        /**
          * @description What a sandbox is for: a call to the L1 shortcut (a create with `run`)
          *     or a sandbox a caller keeps.
          * @enum {string}
@@ -24317,9 +24418,11 @@ export interface components {
         SandboxLimitsInput: {
             /**
              * Format: int32
-             * @description Workspace disk in MiB: 256 to 10,240.
+             * @description Workspace disk in MiB: 256 to 10,240. For a GPU sandbox: 10,240 to
+             *     102,400, default 20,480.
              */
             disk_mib?: number | null;
+            gpu?: null | components["schemas"]["SandboxGpu"];
             /**
              * Format: int32
              * @description Memory in MiB: 128 to 8,192.
@@ -24452,6 +24555,12 @@ export interface components {
             peak_memory_bytes?: number | null;
         };
         /**
+         * @description The network of a GPU sandbox. A closed set: a new mode is a change of the
+         *     contract.
+         * @enum {string}
+         */
+        SandboxNetworkMode: "supplier_open";
+        /**
          * @description The workflow turn that owns a sandbox. A sandbox made in a step of a workflow
          *     (a create with a `workflow_fence`) records its owner; any other sandbox has
          *     none. The server takes every field from the turn the fence holds, never from
@@ -24528,6 +24637,12 @@ export interface components {
          * @enum {string}
          */
         SandboxStatus: "starting" | "running" | "stopping" | "stopped" | "destroying" | "destroyed" | "failed" | "lost";
+        /**
+         * @description What a `starting` sandbox does now. A word that a later version adds
+         *     reads as `unknown`.
+         * @enum {string}
+         */
+        SandboxStatusDetail: "pulling_image" | "connecting" | "unknown";
         /**
          * @description Why a sandbox is in its status. A reason a later version writes reads as
          *     `unknown`.
@@ -75284,6 +75399,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sandbox"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_sandboxes_gpu_options: {
+        parameters: {
+            query?: {
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxGpuOptionList"];
                 };
             };
             /** @description Bad request */
