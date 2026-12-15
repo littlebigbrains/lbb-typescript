@@ -2,6 +2,15 @@
 
 All notable changes to the `@littlebigbrain/client` package are documented here.
 
+## Unreleased
+
+- Run results say why an input has no value or failed. `WorkflowRunInput` and the results of `runResults` carry an optional
+  `reason` (`{code, label, detail?, source?}`, the type `WorkflowRunReason`); `run_counts` carries `cause_groups`
+  (`WorkflowRunCauseGroup`, the reasons of every input grouped by code, the largest first). A run summary and the
+  `last_run` of the environment list carry `result_counts` (`WorkflowRunResultTotals`) and `top_cause` when the run
+  recorded results. A run's detail carries `prev_run_id` and `next_run_id`, and a call row `input_label`. Every new
+  field is optional and absent on a record from before; every existing field and call is unchanged.
+
 ## 0.43.0 (2026-12-15)
 
 - GPU sandboxes. `sandboxes.gpu({ gpu, maxEur, networkMode: "supplier_open" })` makes a sandbox with the template
