@@ -28427,6 +28427,13 @@ export interface components {
             last_error_at?: string | null;
             outputs?: null | components["schemas"]["SuggestionStatusCounts"];
             /**
+             * @description `true` when `outputs` may be short: the read of the review items
+             *     stopped at its bounds (the first 10,000 objects, or the objects one
+             *     read may fetch), so more items may exist than it counted. Absent
+             *     when the counts are exact.
+             */
+            outputs_incomplete?: boolean;
+            /**
              * Format: int64
              * @description Instances waiting to be read or sent.
              */
