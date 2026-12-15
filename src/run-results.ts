@@ -21,6 +21,12 @@ export type WorkflowRunResultOutcome = Schemas["WorkflowRunResultOutcome"];
 export type WorkflowRunResultCounts = Schemas["WorkflowRunResultCounts"];
 /** What a completion or a failure reports. */
 export type WorkflowRunResultsReport = Schemas["WorkflowRunResultsReport"];
+/** Why an input has no value or failed: `{code, label, detail?, source?}`, recorded when the run decided. */
+export type WorkflowRunReason = Schemas["WorkflowRunReason"];
+/** The inputs of a run that share one reason code: `{code, label, detail?, count}`. */
+export type WorkflowRunCauseGroup = Schemas["WorkflowRunCauseGroup"];
+/** What a run did with its inputs in flat counts, as a list row shows them (`last_run.result_counts`). */
+export type WorkflowRunResultTotals = Schemas["WorkflowRunResultTotals"];
 /** One value of an input: a test's value shape. */
 type RunValue = Schemas["WorkflowTestValue"];
 

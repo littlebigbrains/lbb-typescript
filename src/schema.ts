@@ -5238,7 +5238,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One run of a named workflow with its model calls in time order (at most 1,000; `calls_truncated`): the calls of the graph's call log from the run's start to 30 s after its end whose `origin.run` names it. A node writes its calls every 10 s, so the calls of a run that just ended can come a little later. 404 `workflow_run_not_found` */
+        /** One run of a named workflow with its model calls in time order (at most 1,000; `calls_truncated`): the calls of the graph's call log from the run's start to 30 s after its end whose `origin.run` names it. A node writes its calls every 10 s, so the calls of a run that just ended can come a little later. A call that works on an input names it in `instance` (the input's IRI for `values.extract`) and, when the run kept a result for that IRI, in `input_label`. `prev_run_id` and `next_run_id` name the run that started just before and just after this one (absent at either end of the kept runs). The run's summary carries `result_counts` and `top_cause` when it recorded results. 404 `workflow_run_not_found` */
         get: operations["get_v1_workflows_named_runs_get"];
         put?: never;
         post?: never;
@@ -5255,7 +5255,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What a named workflow's runs did with each input, newest run first and each run's inputs in order: the input's IRI and label, its outcome (`written`, `review`, `no_value`, `failed`, `duplicate`), and its values as a test gives them (the value, quote, support, conversion, what the run did with it, and the review item it went to). A run records its results when it ends; one keeps its first 200 inputs whole and counts every input (`run_counts` with `run`). Kept 30 days. A page reads at most 400 runs' results. 404 `named_workflow_not_found`, 404 `workflow_run_not_found` for a `run` the workflow does not have */
+        /** What a named workflow's runs did with each input, newest run first and each run's inputs in order: the input's IRI and label, its outcome (`written`, `review`, `no_value`, `failed`, `duplicate`), and its values as a test gives them (the value, quote, support, conversion, what the run did with it, and the review item it went to). An input with no value or one that failed carries a `reason` (`code`, `label`, `detail`, `source`) recorded when the run decided, so a reason is what the run knew then (an unreadable file, no text, a value with too little support, a model that gave no answer); a result recorded before reasons has none. A run records its results when it ends; one keeps its first 200 inputs whole and counts every input (`run_counts` with `run`, with `cause_groups`: the reasons of every input of an LBB workflow grouped by code, the largest first). Kept 30 days. A page reads at most 400 runs' results. 404 `named_workflow_not_found`, 404 `workflow_run_not_found` for a `run` the workflow does not have */
         get: operations["get_v1_workflows_named_runs_results"];
         put?: never;
         post?: never;
@@ -18206,6 +18206,14 @@ export interface components {
             /** @description Why the call failed, at most 160 characters. */
             error?: string | null;
             id: string;
+            /**
+             * @description The label of the input the call read, so a trace names the input and
+             *     not the model. Set by `GET /v1/workflows/named/runs/get` only, from
+             *     the run's results: the label of the input whose IRI is `instance`.
+             *     Absent elsewhere, when `instance` is a document's name (that is the
+             *     label already), and when the run kept no result for the input.
+             */
+            input_label?: string | null;
             /** @description What the call works on: an instance IRI, or a document's name. */
             instance?: string | null;
             job: components["schemas"]["ModelJob"];
@@ -28989,8 +28997,10 @@ export interface components {
             /** @description The run's id (`GET /v1/workflows/named/runs/get?graph=&name=&run=`). */
             id: string;
             outcome: components["schemas"]["WorkflowRunOutcome"];
+            result_counts?: null | components["schemas"]["WorkflowRunResultTotals"];
             /** Format: int64 */
             started_at_ms: number;
+            top_cause?: null | components["schemas"]["WorkflowRunCauseGroup"];
         };
         /** @description `GET /v1/workflows/environment/summary`. */
         WorkflowEnvironmentSummaryResponse: {
@@ -30093,19 +30103,51 @@ export interface components {
             updated_at_ms: number;
         };
         /**
+         * @description The inputs of a run that share one reason code, counted over every input
+         *     of the run (also those the run kept no result for).
+         */
+        WorkflowRunCauseGroup: {
+            /** @description The reason code, as in `reason.code` of a result. */
+            code: string;
+            /**
+             * Format: int64
+             * @description The inputs with this code.
+             */
+            count: number;
+            /** @description The reason's detail, when every input of the group has the same one. */
+            detail?: string | null;
+            label: string;
+        };
+        /**
          * @description How much of a stopped run's work LBB can show a later run completed.
          * @enum {string}
          */
         WorkflowRunCoverage: "proven" | "caught_up" | "unknown";
         /** @description One run with its model calls, in time order. */
         WorkflowRunDetail: {
-            /** @description At most 1,000. `GET /v1/models/calls/get` reads one call whole. */
+            /**
+             * @description At most 1,000. `GET /v1/models/calls/get` reads one call whole. A
+             *     call whose `instance` is the IRI of an input the run kept a result
+             *     for names that input's label in `input_label`.
+             */
             calls: components["schemas"]["ModelCallRow"][];
             /**
              * @description The run made more calls than `calls` holds, or the call log was read
              *     only in part.
              */
             calls_truncated: boolean;
+            /**
+             * @description The run of the same workflow that started just after this one;
+             *     absent for the newest run.
+             */
+            next_run_id?: string | null;
+            /**
+             * @description The run of the same workflow that started just before this one, in
+             *     the retention window; absent for the oldest kept run. For a run of a
+             *     workflow instance (`/v1/workflows/instances/runs/get`) the runs of
+             *     that instance.
+             */
+            prev_run_id?: string | null;
             run: components["schemas"]["WorkflowRunSummary"];
         };
         /**
@@ -30176,6 +30218,7 @@ export interface components {
             /** @description The input's label, or the subject's name. */
             label?: string;
             outcome: components["schemas"]["WorkflowRunResultOutcome"];
+            reason?: null | components["schemas"]["WorkflowRunReason"];
             region?: null | components["schemas"]["WorkflowTestRegion"];
             /**
              * @description What the run read or wrote, at most 32: a value with its quote,
@@ -30230,6 +30273,37 @@ export interface components {
             total?: number | null;
             unit?: string | null;
         };
+        /**
+         * @description Why one input has no value or failed, recorded at the moment the run
+         *     decided it: what the run knew then, not what the graph says now. Only an
+         *     input with the outcome `no_value` or `failed` has one.
+         */
+        WorkflowRunReason: {
+            /**
+             * @description A short code from a small set (`parse_unsupported`, `no_text`,
+             *     `nothing_found`, `weak_support`, `model_no_answer`, …), at most 48
+             *     characters of `a-z`, `0-9` and `_`. Group and filter by it.
+             */
+            code: string;
+            /**
+             * @description What the run knew about this input, at most 240 characters: for
+             *     `parse_unsupported` the parser's own message (`the file is not a
+             *     PDF`), for `model_no_answer` how the answer failed.
+             */
+            detail?: string | null;
+            /**
+             * @description The code in words, sentence case, at most 64 characters. Always
+             *     present on a stored reason; a worker's report may leave it out and
+             *     get the code's words.
+             */
+            label: string;
+            /**
+             * @description Where the run read it, at most 240 characters: for a parse reason
+             *     the parser and the content type (`poppler-22.12.0-scan1 ·
+             *     text/markdown`).
+             */
+            source?: string | null;
+        };
         /** @description The later run that completed the work of a run that stopped. */
         WorkflowRunRecovery: {
             coverage: components["schemas"]["WorkflowRunCoverage"];
@@ -30259,6 +30333,7 @@ export interface components {
             /** @description `workflow_run_result`. */
             object: string;
             outcome: components["schemas"]["WorkflowRunResultOutcome"];
+            reason?: null | components["schemas"]["WorkflowRunReason"];
             region?: null | components["schemas"]["WorkflowTestRegion"];
             /** @description The run id, as `…/runs` and `…/runs/get` name it. */
             run: string;
@@ -30301,6 +30376,14 @@ export interface components {
          *     how many the run had.
          */
         WorkflowRunResultRunCounts: {
+            /**
+             * @description The reasons of the run's inputs grouped by code, the largest group
+             *     first (at most 16): `{code, label, detail?, count}`. The groups of an
+             *     LBB workflow count every input, also those past `listed`; those of a
+             *     worker's workflow count the inputs it reported. Absent on a run
+             *     recorded before reasons, and on a run whose inputs have none.
+             */
+            cause_groups?: components["schemas"]["WorkflowRunCauseGroup"][];
             counts: components["schemas"]["WorkflowRunResultCounts"];
             /** Format: int64 */
             inputs: number;
@@ -30311,10 +30394,38 @@ export interface components {
             listed: number;
         };
         /**
+         * @description What a run did with its inputs, in the flat counts of a list row: every
+         *     input and each outcome. `duplicate` is an input an earlier attempt of the
+         *     turn wrote.
+         */
+        WorkflowRunResultTotals: {
+            /** Format: int64 */
+            duplicate: number;
+            /** Format: int64 */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Every input the run handled.
+             */
+            inputs: number;
+            /** Format: int64 */
+            no_value: number;
+            /** Format: int64 */
+            review: number;
+            /** Format: int64 */
+            written: number;
+        };
+        /**
          * @description The results of one run as they are stored: one object per run, beside
          *     its summary, written once.
          */
         WorkflowRunResults: {
+            /**
+             * @description The reasons of every input by code, the largest group first, at most
+             *     16 groups. Added later than the rest: an object stored before has
+             *     none, and a reader takes that as no reasons recorded.
+             */
+            causes?: components["schemas"]["WorkflowRunCauseGroup"][];
             /** @description Every input of the run by outcome. */
             counts: components["schemas"]["WorkflowRunResultCounts"];
             data?: components["schemas"]["WorkflowRunInput"][];
@@ -30419,6 +30530,7 @@ export interface components {
              */
             queue_before?: number;
             recovery?: null | components["schemas"]["WorkflowRunRecovery"];
+            result_counts?: null | components["schemas"]["WorkflowRunResultTotals"];
             /**
              * @description The settings revision the run ran on (`wrev_…`, added 2026-10-21):
              *     for a step of the Rust path the settings it read first, for an
@@ -30438,6 +30550,7 @@ export interface components {
             started_at_ms: number;
             /** @description The steps the run checkpointed, in order. */
             steps?: components["schemas"]["WorkflowRunStep"][];
+            top_cause?: null | components["schemas"]["WorkflowRunCauseGroup"];
             /**
              * Format: int64
              * @description The turn's number; absent for a step of the Rust path.

@@ -373,9 +373,12 @@ export type {
   ModelRunStatus,
 } from "./model-run.js";
 export type {
+  WorkflowRunCauseGroup,
   WorkflowRunInput,
+  WorkflowRunReason,
   WorkflowRunResultCounts,
   WorkflowRunResultOutcome,
+  WorkflowRunResultTotals,
   WorkflowRunResultsReport,
 } from "./run-results.js";
 export type {
