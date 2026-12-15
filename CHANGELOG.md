@@ -4,6 +4,18 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- GPU sandboxes. `sandboxes.gpu({ gpu, maxEur, networkMode: "supplier_open" })` makes a sandbox with the template
+  `lbb/python-gpu`, requires the cap and the consent before it sends anything, sends an idempotency key and waits
+  until the sandbox runs (`onProgress`, `maxWaitMs`, `pollMs`). `sandboxes.gpuOptions()` reads
+  `GET /v1/sandboxes/gpu-options`. `create` and `scoped` take `limits.gpu`, `region`, `maxEur` and `networkMode`,
+  and `handle.waitRunning()` waits for a start. The `Sandbox` type adds `backend`, `gpu`, `region`, `price`,
+  `network_mode`, `resumable`, `status_detail` and `cost.so_far`/`cost.max`. Every existing field and call is unchanged.
+- New errors, each an `LbbError` with a `nextStep`: `SandboxGpuNotEnabledError` (`sandbox_gpu_not_enabled`),
+  `SandboxGpuBusyError` (`sandbox_gpu_busy`), `SandboxCapacityUnavailableError` and `SandboxEgressNotAvailableError`
+  (for a create with a GPU), `SandboxResumeNotSupportedError` (`sandbox_resume_not_supported`) and `SandboxStartError`
+  (a start that ends badly or takes too long). `SandboxBalanceError.scope` is `"cap"` for a GPU create.
+  `sandboxes.run` throws `TypeError` for a GPU.
+
 ## 0.42.0 (2026-12-13)
 
 - Compare models in one graph with six read-only methods on `client.evals`: `modelTable` (iterate
