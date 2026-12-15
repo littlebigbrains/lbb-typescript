@@ -68,7 +68,17 @@ export type {
   FilesNamespace,
   FileUploadOptions,
 } from "./files.js";
-export { SandboxBalanceError, SandboxWaitError } from "./sandboxes.js";
+export {
+  SandboxBalanceError,
+  SandboxCapacityUnavailableError,
+  SandboxEgressNotAvailableError,
+  SandboxGpuBusyError,
+  SandboxGpuError,
+  SandboxGpuNotEnabledError,
+  SandboxResumeNotSupportedError,
+  SandboxStartError,
+  SandboxWaitError,
+} from "./sandboxes.js";
 export type {
   Sandbox,
   SandboxCommand,
@@ -79,20 +89,29 @@ export type {
   SandboxFile,
   SandboxFileList,
   SandboxFiles,
+  SandboxGpu,
+  SandboxGpuOption,
+  SandboxGpuOptionList,
+  SandboxGpuSpec,
   SandboxHandle,
   SandboxLimits,
   SandboxList,
   SandboxListOptions,
   SandboxLog,
+  SandboxMoney,
   SandboxesNamespace,
+  SandboxNetworkMode,
   SandboxRunInput,
   SandboxRunResult,
   SandboxRunSpec,
   SandboxSpec,
+  SandboxStartProgress,
+  SandboxStatus,
   SandboxTemplate,
   SandboxTemplateList,
   SandboxTemplatesNamespace,
   SandboxTemplateSpec,
+  SandboxWaitRunningOptions,
 } from "./sandboxes.js";
 export * from "./spreadsheet.js";
 export * as googleDrive from "./google-drive.js";

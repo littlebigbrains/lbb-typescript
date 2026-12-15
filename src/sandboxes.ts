@@ -12,6 +12,11 @@
 //
 // (Level 4, `ctx.sandboxes` in a workflow handler, is not in this SDK yet.)
 //
+// A GPU sandbox is the same resource with a GPU (`sandboxes.gpu({ gpu, maxEur,
+// networkMode })`): the call names a price cap and accepts the supplier's open
+// network, and it waits until the sandbox runs. `sandboxes.gpuOptions()` lists the
+// GPU types, their prices and their stock.
+//
 // Every call that runs code carries an `Idempotency-Key`, which the SDK makes
 // when the caller gives none, so a retry after a `5xx` or a lost connection
 // answers the same record and never runs the code twice.
@@ -47,6 +52,21 @@ export type SandboxFileList = Schemas["SandboxFileList"];
 export type SandboxTemplateList = Schemas["SandboxTemplateList"];
 /** Where a command stands. */
 export type SandboxCommandStatus = Schemas["SandboxCommandStatus"];
+/** Where a sandbox stands: `starting`, `running`, `stopping`, `stopped`, `destroying`, `destroyed`, `failed` or `lost`. */
+export type SandboxStatus = Schemas["SandboxStatus"];
+/** The GPU of a sandbox: its `type` and `count` (always 1). */
+export type SandboxGpu = Schemas["SandboxGpu"];
+/** One GPU type a sandbox can have: its memory, the price of an hour and the stock of each region. */
+export type SandboxGpuOption = Schemas["SandboxGpuOption"];
+/** The answer of `gpuOptions`. */
+export type SandboxGpuOptionList = Schemas["SandboxGpuOptionList"];
+/** An amount with its currency (`eur` with VAT, or `usd` before tax): the currency of your prepaid balance. */
+export type SandboxMoney = Schemas["Money"];
+/**
+ * How a sandbox reaches the network besides `network`. `"supplier_open"`: a GPU sandbox runs in a pod of the GPU
+ * supplier, whose network is open and cannot be limited by LBB. A GPU create must say it.
+ */
+export type SandboxNetworkMode = Schemas["SandboxNetworkMode"];
 
 /** The most a `wait_ms` holds the answer of a create, and the SDK's default. */
 export const SANDBOX_WAIT_MS_MAX = 30_000;
@@ -54,6 +74,15 @@ export const SANDBOX_WAIT_MS_MAX = 30_000;
 /** Where a person tops up the prepaid balance that pays for sandboxes: the Sandboxes page of the console. */
 export const CONSOLE_TOP_UP_URL =
   "https://cloud.littlebigbrain.com/#/sandboxes";
+
+/** The base template of a GPU sandbox: CUDA, Python, PyTorch and the LBB SDK. */
+export const SANDBOX_GPU_TEMPLATE = "lbb/python-gpu";
+
+/**
+ * How long `gpu` and `waitRunning` wait for a start by default: 20 minutes. The server ends a GPU start that takes
+ * 15 minutes, so a start that fails answers `failed` before this wait ends.
+ */
+export const SANDBOX_GPU_START_WAIT_MS = 20 * 60_000;
 
 const amountOf = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -63,6 +92,9 @@ const amountOf = (value: unknown): number | undefined =>
  * `run`, `scoped`) and a `resume` hold one hour of the sandbox's size before anything starts, so nothing was made
  * and nothing was held. Sandboxes and GPUs are paid from the prepaid balance, separate from the plan.
  *
+ * A GPU sandbox holds its whole cap (`maxEur`) first, so a GPU start that the balance cannot cover raises the same
+ * error, with `scope` `"cap"`: `required` is the cap.
+ *
  * It is an `LbbError`, with its `status` (402), `code` (`"balance_insufficient"`) and `details`. It adds the
  * figures in the currency of the account (`currency`: `"eur"` with VAT, `"usd"` before tax): the `balance` that can
  * be spent, the amount the sandbox `required` for its first hour, the `shortfall`, and the `topUpUrl` in the console.
@@ -71,7 +103,7 @@ const amountOf = (value: unknown): number | undefined =>
 export class SandboxBalanceError extends LbbError {
   /** What the balance can spend now. */
   readonly balance?: number;
-  /** What the first hour of the sandbox holds back. */
+  /** What the first hour of the sandbox holds back; for a GPU sandbox, its cap. */
   readonly required?: number;
   /** How far the balance is short of `required`. */
   readonly shortfall?: number;
@@ -79,44 +111,154 @@ export class SandboxBalanceError extends LbbError {
   readonly currency: "eur" | "usd";
   /** The console page where the balance is topped up. */
   readonly topUpUrl: string = CONSOLE_TOP_UP_URL;
+  /** What `required` is: the `"first_hour"` of a sandbox, or the `"cap"` of a GPU sandbox. */
+  readonly scope: "first_hour" | "cap";
 
-  constructor(source: LbbError) {
+  constructor(source: LbbError, scope: "first_hour" | "cap" = "first_hour") {
     super(source.status, source.body, source.error);
     const details = source.details ?? {};
     this.name = "SandboxBalanceError";
+    this.scope = scope;
     this.balance = amountOf(details.balance_eur);
     this.required = amountOf(details.max_eur);
     this.shortfall = amountOf(details.short_eur);
     this.currency = details.currency === "usd" ? "usd" : "eur";
     const money = (amount: number): string =>
       `${this.currency === "usd" ? "$" : "€"}${amount.toFixed(2)}`;
+    const what =
+      scope === "cap"
+        ? "the cap of this GPU sandbox"
+        : "the first hour of this sandbox";
     const figures =
       this.shortfall !== undefined
-        ? ` is short by ${money(this.shortfall)} for the first hour of this sandbox${
+        ? ` is short by ${money(this.shortfall)} for ${what}${
             this.balance !== undefined && this.required !== undefined
               ? ` (balance ${money(this.balance)}, needed ${money(this.required)})`
               : ""
           }`
-        : " does not cover the first hour of this sandbox";
+        : ` does not cover ${what}`;
     this.message = `Your prepaid balance${figures}. Top up at ${this.topUpUrl}, then try again.`;
   }
 }
 
-/** Turn a `402 balance_insufficient` into a `SandboxBalanceError`; any other error is returned as it is. */
-function balanceError(error: unknown): unknown {
-  return error instanceof LbbError &&
-    error.status === 402 &&
-    error.code === "balance_insufficient"
-    ? new SandboxBalanceError(error)
-    : error;
+/**
+ * A refusal of a GPU sandbox call that has a next step. It is an `LbbError` with its `status`, `code` and `details`,
+ * and `nextStep`: the server's `details.next_step` when it sends one, else the SDK's own sentence. The message ends
+ * with the next step. Each refusal below has its own class, so `instanceof` tells them apart; `code` says the same.
+ */
+export class SandboxGpuError extends LbbError {
+  /** What the caller does next. */
+  readonly nextStep: string;
+
+  constructor(source: LbbError, nextStep: string) {
+    super(source.status, source.body, source.error);
+    this.name = "SandboxGpuError";
+    const given = source.details?.next_step;
+    this.nextStep =
+      typeof given === "string" && given !== "" ? given : nextStep;
+    this.message = source.message.includes(this.nextStep)
+      ? source.message
+      : `${source.message} ${this.nextStep}`;
+  }
 }
 
-/** Run a call that holds money from the balance; its refusal for a short balance is a `SandboxBalanceError`. */
-async function holding<T>(call: () => Promise<T>): Promise<T> {
+/** `409 sandbox_gpu_not_enabled`: the environment has no GPU sandboxes. Retrying does not help. */
+export class SandboxGpuNotEnabledError extends SandboxGpuError {
+  constructor(source: LbbError) {
+    super(
+      source,
+      "GPU sandboxes are not on for this environment, so nothing was made. Ask an owner of the environment, or LBB, to turn them on. Retrying does not help.",
+    );
+    this.name = "SandboxGpuNotEnabledError";
+  }
+}
+
+/**
+ * `409 sandbox_gpu_busy`: the environment runs one GPU job at a time (a GPU sandbox, a detect run or a training run),
+ * and one is running. Nothing was made or held.
+ */
+export class SandboxGpuBusyError extends SandboxGpuError {
+  constructor(source: LbbError) {
+    super(
+      source,
+      "This environment already runs a GPU job: a GPU sandbox, a detect run or a training run. Nothing was made. Wait until it ends, or end it, then send the same call again.",
+    );
+    this.name = "SandboxGpuBusyError";
+  }
+}
+
+/**
+ * `503 sandbox_capacity_unavailable` on a GPU create: the supplier has no free GPU of this type now. Nothing was
+ * started and the hold on the balance is given back. The refused sandbox is recorded as `failed`, so send the next try
+ * under a new idempotency key.
+ */
+export class SandboxCapacityUnavailableError extends SandboxGpuError {
+  constructor(source: LbbError) {
+    super(
+      source,
+      "The supplier has no free GPU of this type now. Nothing was started and nothing is held. Read gpuOptions() and pick a type or a region with stock, or try again in a few minutes. Send the new call under a new idempotency key: the old key answers the sandbox that failed.",
+    );
+    this.name = "SandboxCapacityUnavailableError";
+  }
+}
+
+/** `409 sandbox_resume_not_supported`: a GPU sandbox ends when it is stopped, so it cannot resume. */
+export class SandboxResumeNotSupportedError extends SandboxGpuError {
+  constructor(source: LbbError) {
+    super(
+      source,
+      "A GPU sandbox ends when you stop it, so it cannot resume. Keep what you need as Files before you stop it (files.keep), then make a new GPU sandbox.",
+    );
+    this.name = "SandboxResumeNotSupportedError";
+  }
+}
+
+/**
+ * `409 sandbox_egress_not_available` on a GPU create: the create said `network: false`. A GPU sandbox always has
+ * the open network of the supplier.
+ */
+export class SandboxEgressNotAvailableError extends SandboxGpuError {
+  constructor(source: LbbError) {
+    super(
+      source,
+      'A GPU sandbox always has the open network of the GPU supplier, and LBB cannot turn it off. Leave out network, and pass networkMode: "supplier_open" to accept it.',
+    );
+    this.name = "SandboxEgressNotAvailableError";
+  }
+}
+
+/**
+ * Turn the refusals of a call that starts or resumes a sandbox into their classes: `402 balance_insufficient`
+ * into a {@link SandboxBalanceError}, and the codes below into the GPU errors. A `gpu` call is a create that asks
+ * for a GPU; `sandbox_capacity_unavailable` and `sandbox_egress_not_available` also answer a create with no GPU, so
+ * they get their GPU class only there. Any other error is returned as it is.
+ */
+function refused(error: unknown, gpu: boolean): unknown {
+  if (!(error instanceof LbbError)) return error;
+  if (error.status === 402 && error.code === "balance_insufficient")
+    return new SandboxBalanceError(error, gpu ? "cap" : "first_hour");
+  switch (error.code) {
+    case "sandbox_gpu_not_enabled":
+      return new SandboxGpuNotEnabledError(error);
+    case "sandbox_gpu_busy":
+      return new SandboxGpuBusyError(error);
+    case "sandbox_resume_not_supported":
+      return new SandboxResumeNotSupportedError(error);
+    case "sandbox_capacity_unavailable":
+      return gpu ? new SandboxCapacityUnavailableError(error) : error;
+    case "sandbox_egress_not_available":
+      return gpu ? new SandboxEgressNotAvailableError(error) : error;
+    default:
+      return error;
+  }
+}
+
+/** Run a call that holds money from the balance; its refusals are the classes of {@link refused}. */
+async function holding<T>(call: () => Promise<T>, gpu = false): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    throw balanceError(error);
+    throw refused(error, gpu);
   }
 }
 
@@ -128,6 +270,12 @@ export interface SandboxLimits {
   memoryMib?: number;
   /** Workspace disk in MiB: 256 to 10,240. */
   diskMib?: number;
+  /**
+   * A GPU for the sandbox (`type` from {@link SandboxesNamespace.gpuOptions}). It needs the template
+   * `lbb/python-gpu`, a cap (`maxEur`) and `networkMode: "supplier_open"` on the spec; `sandboxes.gpu` sets all
+   * three. `count` is 1: any other number is refused with 400.
+   */
+  gpu?: { type: string; count?: number };
 }
 
 /** What a sandbox is made from: the template, the limits, its life. */
@@ -165,6 +313,24 @@ export interface SandboxSpec extends CallOptions {
    * then. The sandbox keeps what it got: `sandbox.network` says it.
    */
   network?: boolean;
+  /**
+   * A GPU sandbox only: the region (an `id` of `gpuOptions()`). Left out, the server tries the regions that
+   * have stock.
+   */
+  region?: string;
+  /**
+   * A GPU sandbox only, and required for one: the most the sandbox may cost, in the currency of your prepaid
+   * balance (the name says EUR), up to 2 decimals. The create holds the whole amount from the balance and
+   * gives back what the sandbox did not use. The sandbox stops when its cost reaches the cap. A balance
+   * below it raises {@link SandboxBalanceError}.
+   */
+  maxEur?: number;
+  /**
+   * A GPU sandbox only, and required for one: `"supplier_open"` says you accept that the pod of the GPU
+   * supplier has an open network, which LBB cannot limit. `network: false` on a GPU sandbox is refused
+   * (409 `sandbox_egress_not_available`).
+   */
+  networkMode?: SandboxNetworkMode;
 }
 
 /** The function a `run` calls: `run(input, config)`. */
@@ -243,6 +409,76 @@ export class SandboxWaitError extends Error {
   }
 }
 
+/** One step of the start of a sandbox, as {@link SandboxWaitRunningOptions.onProgress} gets it. */
+export interface SandboxStartProgress {
+  /** The status of the sandbox: `starting` until it runs. */
+  status: SandboxStatus;
+  /**
+   * Where a GPU start is: `pulling_image` (the pod pulls the image) or `connecting` (the pod is up and the
+   * guest has not answered yet). Absent when the server says nothing.
+   */
+  detail?: string;
+  /** Milliseconds since the wait began. */
+  elapsedMs: number;
+  /** The sandbox record the step comes from. */
+  sandbox: Sandbox;
+}
+
+/** What `waitRunning` and `gpu` take besides the call options. */
+export interface SandboxWaitRunningOptions extends CallOptions {
+  /**
+   * How long the SDK waits for the start, in milliseconds, before it throws {@link SandboxStartError}.
+   * Default 20 minutes ({@link SANDBOX_GPU_START_WAIT_MS}).
+   */
+  maxWaitMs?: number;
+  /** How often the sandbox is read, in milliseconds. Default 2,000. */
+  pollMs?: number;
+  /**
+   * Called once with the first record and again each time `status` or `detail` changes, the last time with
+   * `running`. An error that the callback throws is ignored.
+   */
+  onProgress?: (step: SandboxStartProgress) => void;
+}
+
+/**
+ * A sandbox did not reach `running`: its start ended (`reason: "ended"`, with the `status` it ended in) or the
+ * wait ran out (`reason: "timeout"`). The sandbox record is on the error. A sandbox that is still starting costs
+ * money; the message says how to read it and how to end it.
+ */
+export class SandboxStartError extends Error {
+  /** What to do next. */
+  readonly nextStep: string;
+
+  constructor(
+    readonly sandbox: Sandbox,
+    readonly reason: "ended" | "timeout",
+    readonly waitedMs: number,
+  ) {
+    const why = sandbox.status_reason ? ` (${sandbox.status_reason})` : "";
+    const nextStep =
+      reason === "timeout"
+        ? `The sandbox is still starting and costs money. Read it with retrieve("${sandbox.id}"), or end it with delete("${sandbox.id}").`
+        : `Read the record with retrieve("${sandbox.id}"): cost.so_far says what it cost. Then make a new sandbox under a new idempotency key, because the old key answers this one. After a start_timeout, try another GPU type or region from gpuOptions().`;
+    super(
+      reason === "timeout"
+        ? `sandbox ${sandbox.id} did not run within ${waitedMs} ms (status ${sandbox.status}). ${nextStep}`
+        : `sandbox ${sandbox.id} did not start: ${sandbox.status}${why}. ${nextStep}`,
+    );
+    this.name = "SandboxStartError";
+    this.nextStep = nextStep;
+  }
+}
+
+/** The statuses from which a sandbox never reaches `running` on its own. */
+const START_ENDED: ReadonlySet<string> = new Set([
+  "failed",
+  "lost",
+  "stopping",
+  "stopped",
+  "destroying",
+  "destroyed",
+]);
+
 /** A command: `argv` or a `run`. */
 export interface SandboxCommandSpec extends CallOptions {
   /** The program and its arguments. A shell is explicit: `["bash", "-lc", "…"]`. */
@@ -309,6 +545,10 @@ function limitsBody(
     vcpus: limits.vcpus,
     memory_mib: limits.memoryMib,
     disk_mib: limits.diskMib,
+    gpu:
+      limits.gpu === undefined
+        ? undefined
+        : { type: limits.gpu.type, count: limits.gpu.count ?? 1 },
   };
 }
 
@@ -367,7 +607,15 @@ function createBody(spec: SandboxSpec): Schemas["SandboxCreateRequest"] {
     expires_in_seconds: spec.expiresInSeconds,
     metadata: spec.metadata,
     network: spec.network,
+    region: spec.region,
+    max_eur: spec.maxEur,
+    network_mode: spec.networkMode,
   };
+}
+
+/** Whether a spec asks for a GPU: its start is long, it costs by the cap and it cannot resume. */
+function asksForGpu(spec: SandboxSpec): boolean {
+  return spec.limits?.gpu !== undefined;
 }
 
 /** Text or bytes, as the bytes a file write sends. */
@@ -665,7 +913,60 @@ export class SandboxHandle {
     return this.record;
   }
 
-  /** Stop the VM and keep the disk. A repeat answers the sandbox as it is. */
+  /**
+   * Wait until the sandbox runs, reading it every `pollMs`. A GPU sandbox takes minutes to start (it pulls its
+   * image, then connects), so `sandboxes.gpu` calls this; call it yourself after `sandboxes.create` with a GPU.
+   * `onProgress` hears each change of `status` and `detail`. It throws {@link SandboxStartError} when the start
+   * ends in `failed` or another final status, or when `maxWaitMs` pass. A sandbox that is `running` answers at
+   * once. The reads carry no idempotency key.
+   */
+  async waitRunning(options: SandboxWaitRunningOptions = {}): Promise<Sandbox> {
+    const {
+      maxWaitMs = SANDBOX_GPU_START_WAIT_MS,
+      pollMs = 2_000,
+      onProgress,
+      ...rest
+    } = options;
+    const reads: CallOptions = {
+      ...callOptions(rest),
+      idempotencyKey: undefined,
+    };
+    const began = Date.now();
+    let shown = "";
+    for (;;) {
+      const record = this.record;
+      const detail = record.status_detail ?? undefined;
+      const mark = `${record.status}/${detail ?? ""}`;
+      if (mark !== shown) {
+        shown = mark;
+        try {
+          onProgress?.({
+            status: record.status,
+            ...(detail !== undefined ? { detail } : {}),
+            elapsedMs: Date.now() - began,
+            sandbox: record,
+          });
+        } catch {
+          // A progress callback never stops the wait.
+        }
+      }
+      if (record.status === "running") return record;
+      if (START_ENDED.has(record.status))
+        throw new SandboxStartError(record, "ended", Date.now() - began);
+      const waited = Date.now() - began;
+      if (waited >= maxWaitMs)
+        throw new SandboxStartError(record, "timeout", waited);
+      reads.signal?.throwIfAborted();
+      await sleep(Math.max(0, Math.min(pollMs, maxWaitMs - waited)));
+      reads.signal?.throwIfAborted();
+      await this.refresh(reads);
+    }
+  }
+
+  /**
+   * Stop the VM and keep the disk. A repeat answers the sandbox as it is. A GPU sandbox ends instead: its pod
+   * and its workspace are destroyed, so keep what you need first (`files.keep`).
+   */
   async stop(options: CallOptions = {}): Promise<Sandbox> {
     this.record = await this.client.request<Sandbox>(
       "POST",
@@ -679,7 +980,10 @@ export class SandboxHandle {
     return this.record;
   }
 
-  /** Start a stopped sandbox from its disk. */
+  /**
+   * Start a stopped sandbox from its disk. A GPU sandbox ends when it is stopped: its resume raises
+   * {@link SandboxResumeNotSupportedError} (`record.resumable` is `false`).
+   */
   async resume(options: CallOptions = {}): Promise<Sandbox> {
     this.record = await holding(() =>
       this.client.request<Sandbox>("POST", "/v1/sandboxes/resume", {
@@ -771,9 +1075,32 @@ export class SandboxTemplatesNamespace {
   }
 }
 
+/** A GPU sandbox: what `sandboxes.gpu` makes. */
+export interface SandboxGpuSpec extends CallOptions, SandboxWaitRunningOptions {
+  /** A GPU type of `gpuOptions()`, for example `"NVIDIA RTX PRO 4000 Blackwell"`. */
+  gpu: string;
+  /**
+   * The most the sandbox may cost, in the currency of your prepaid balance (the name says EUR), up to 2
+   * decimals. Required. Show it to the person before you make the sandbox, with the price of an hour from
+   * `gpuOptions()`.
+   */
+  maxEur: number;
+  /** Required: `"supplier_open"` accepts the open network of the GPU supplier. */
+  networkMode: SandboxNetworkMode;
+  /** An `id` of the regions of `gpuOptions()`. Left out, the server tries the regions that have stock. */
+  region?: string;
+  /** Workspace disk in MiB. */
+  diskMib?: number;
+  /** Idle seconds before the sandbox ends. Default 900. */
+  autoStopSeconds?: number;
+  /** Seconds before the sandbox is destroyed. Default 14,400, at most 28,800. */
+  expiresInSeconds?: number;
+  metadata?: Record<string, string>;
+}
+
 /**
  * Sandboxes of the environment: `run` (one call), `scoped` and `create`
- * (a handle), and the resource calls.
+ * (a handle), `gpu` (a GPU sandbox that runs), and the resource calls.
  */
 export class SandboxesNamespace {
   readonly templates: SandboxTemplatesNamespace;
@@ -800,6 +1127,10 @@ export class SandboxesNamespace {
    * with `exitCode` 1, not an error.
    */
   async run(spec: SandboxRunSpec): Promise<SandboxRunResult> {
+    if (asksForGpu(spec) || spec.maxEur !== undefined)
+      throw new TypeError(
+        "run makes a sandbox that is destroyed after one run, and goes again with a new sandbox when the host loses it: a GPU costs money for each one. Make a GPU sandbox with sandboxes.gpu(...) and run commands on it.",
+      );
     const waitMs = spec.waitMs ?? SANDBOX_WAIT_MS_MAX;
     const maxWaitMs = spec.maxWaitMs ?? 600_000;
     const baseKey = keyOf(spec.idempotencyKey, () =>
@@ -872,15 +1203,26 @@ export class SandboxesNamespace {
    *
    * The create carries an `Idempotency-Key`, so a retry makes one sandbox. A
    * failure to destroy never hides the error of `fn`; a sandbox that is not
-   * destroyed ends at its `expires_at`.
+   * destroyed ends at its `expires_at`. A spec with a GPU waits until the
+   * sandbox runs before it calls `fn` (`maxWaitMs`, `pollMs` and `onProgress`
+   * are as in {@link SandboxHandle.waitRunning}).
    */
   async scoped<T>(
-    spec: SandboxSpec,
+    spec: SandboxSpec &
+      Pick<SandboxWaitRunningOptions, "maxWaitMs" | "pollMs" | "onProgress">,
     fn: (sandbox: SandboxHandle) => Promise<T> | T,
   ): Promise<T> {
     const handle = await this.create(spec);
     let value: T;
     try {
+      // A GPU sandbox takes minutes to start: the block gets it once it runs.
+      if (asksForGpu(spec))
+        await handle.waitRunning({
+          ...callOptions(spec),
+          maxWaitMs: spec.maxWaitMs,
+          pollMs: spec.pollMs,
+          onProgress: spec.onProgress,
+        });
       value = await fn(handle);
     } catch (error) {
       await handle.delete().catch(() => undefined);
@@ -901,16 +1243,106 @@ export class SandboxesNamespace {
    * (`expiresInSeconds`, one hour by default).
    */
   async create(spec: SandboxSpec = {}): Promise<SandboxHandle> {
-    const record = await holding(() =>
-      this.client.request<Sandbox>("POST", "/v1/sandboxes", {
-        ...callOptions(spec),
-        idempotencyKey: keyOf(spec.idempotencyKey, () =>
-          this.client.idempotencyKey("sandboxes.create"),
-        ),
-        body: createBody(spec),
-      }),
+    const record = await holding(
+      () =>
+        this.client.request<Sandbox>("POST", "/v1/sandboxes", {
+          ...callOptions(spec),
+          idempotencyKey: keyOf(spec.idempotencyKey, () =>
+            this.client.idempotencyKey("sandboxes.create"),
+          ),
+          body: createBody(spec),
+        }),
+      asksForGpu(spec),
     );
     return new SandboxHandle(this.client, record);
+  }
+
+  /**
+   * Make a GPU sandbox and wait until it runs. The call sets the template `lbb/python-gpu` and asks for one
+   * `gpu`. It needs `maxEur`, the most the sandbox may cost, and `networkMode: "supplier_open"`, which accepts
+   * the open network of the GPU supplier. It refuses to send a call that lacks either. Show the price (from
+   * {@link gpuOptions}) and the cap to the person before you call it: the create holds the whole cap from the
+   * prepaid balance and gives back what the sandbox did not use.
+   *
+   * The create sends an `Idempotency-Key`, the one you give or one the SDK makes, so a retry makes one sandbox.
+   * Pass your own key if you may call again after a lost connection: the same key answers the same sandbox.
+   * `onProgress` hears the start (`starting`, `pulling_image`, `connecting`, `running`). The wait throws
+   * {@link SandboxStartError} when the start ends badly or takes longer than `maxWaitMs` (20 minutes), and
+   * leaves a sandbox that is still starting: read it with `retrieve` or end it with `delete`.
+   *
+   * A stop ends the pod, and the workspace with it: keep results with `files.keep` first. The refusals are
+   * {@link SandboxGpuNotEnabledError}, {@link SandboxGpuBusyError}, {@link SandboxCapacityUnavailableError},
+   * {@link SandboxEgressNotAvailableError} and {@link SandboxBalanceError}; each one has a `nextStep`.
+   */
+  async gpu(spec: SandboxGpuSpec): Promise<SandboxHandle> {
+    if (typeof spec.gpu !== "string" || spec.gpu.trim() === "")
+      throw new TypeError(
+        'gpu is required: a GPU type of sandboxes.gpuOptions(), for example "NVIDIA RTX PRO 4000 Blackwell".',
+      );
+    if (
+      typeof spec.maxEur !== "number" ||
+      !Number.isFinite(spec.maxEur) ||
+      spec.maxEur <= 0
+    )
+      throw new TypeError(
+        "maxEur is required: the most the sandbox may cost, a number above 0 in the currency of your prepaid balance. Show it to the person first.",
+      );
+    if (spec.networkMode !== "supplier_open")
+      throw new TypeError(
+        'networkMode is required: pass "supplier_open" to accept the open network of the GPU supplier. A GPU sandbox cannot have no network.',
+      );
+    const {
+      gpu,
+      maxEur,
+      networkMode,
+      region,
+      diskMib,
+      autoStopSeconds,
+      expiresInSeconds,
+      metadata,
+      maxWaitMs,
+      pollMs,
+      onProgress,
+    } = spec;
+    const handle = await this.create({
+      ...callOptions(spec),
+      template: SANDBOX_GPU_TEMPLATE,
+      limits: { gpu: { type: gpu, count: 1 }, diskMib },
+      region,
+      maxEur,
+      networkMode,
+      autoStopSeconds,
+      expiresInSeconds,
+      metadata,
+    });
+    await handle.waitRunning({
+      ...callOptions(spec),
+      maxWaitMs,
+      pollMs,
+      onProgress,
+    });
+    return handle;
+  }
+
+  /**
+   * The GPU types a sandbox can have (`GET /v1/sandboxes/gpu-options`), in Europe: the memory, the live price
+   * of an hour in the currency of your prepaid balance (`price.per_hour`) and the stock of each region
+   * (`high`, `medium`, `low` or `none`). Read it before `gpu`, and show the price to the person. A server
+   * without GPU sandboxes raises {@link SandboxGpuNotEnabledError}.
+   */
+  async gpuOptions(options: CallOptions = {}): Promise<SandboxGpuOptionList> {
+    try {
+      const answer = await this.readGpuOptions(options);
+      return Array.isArray(answer) ? { object: "list", data: answer } : answer;
+    } catch (error) {
+      throw refused(error, true);
+    }
+  }
+
+  private readGpuOptions(
+    options: CallOptions,
+  ): Promise<SandboxGpuOptionList | SandboxGpuOption[]> {
+    return this.client.request("GET", "/v1/sandboxes/gpu-options", options);
   }
 
   /** The handle of a sandbox that exists, from its record. */
@@ -968,7 +1400,7 @@ export class SandboxesNamespace {
     });
   }
 
-  /** Stop a sandbox's VM and keep its disk. */
+  /** Stop a sandbox's VM and keep its disk. A GPU sandbox ends instead: its pod and workspace are destroyed. */
   stop(id: string, options: CallOptions = {}): Promise<Sandbox> {
     return this.client.request("POST", "/v1/sandboxes/stop", {
       ...options,
@@ -977,7 +1409,7 @@ export class SandboxesNamespace {
     });
   }
 
-  /** Start a stopped sandbox from its disk. */
+  /** Start a stopped sandbox from its disk. A GPU sandbox cannot resume: {@link SandboxResumeNotSupportedError}. */
   resume(id: string, options: CallOptions = {}): Promise<Sandbox> {
     return holding(() =>
       this.client.request<Sandbox>("POST", "/v1/sandboxes/resume", {
