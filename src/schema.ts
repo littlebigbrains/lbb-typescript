@@ -84321,7 +84321,7 @@ export interface operations {
                 stack?: string;
                 /** @description the workflow's name */
                 name?: string;
-                /** @description the trigger's id (404 for another) */
+                /** @description the trigger's id (404 `workflow_trigger_not_found` for another) */
                 trigger?: string;
                 /** @description the `next_cursor` of the page before (`after` is its earlier name) */
                 cursor?: string;
