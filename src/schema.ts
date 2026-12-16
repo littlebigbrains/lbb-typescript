@@ -870,7 +870,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The graph's box experiments, newest first, without their reports */
+        /** The graph's box experiments, newest first, without their reports. Each row says where it stands as of this read: `status` (`empty`: no arm; `running`: an arm has a run that has not ended; `failed`: no run is active and a run failed; `done`: otherwise) and `active_runs` (how many arms have a run that has not ended). An arm that runs a model has `run.run_id`, the id of its run in `GET /v1/compute/runs` */
         get: operations["get_v1_evals_experiments_boxes"];
         put?: never;
         /** Create a box experiment: one to 20 arms of uploaded predictions (COCO results or JSONL, a file of the graph named by its SHA-256) on the items of a dataset of kind `boxes`. LBB runs no model. The server scores every arm against the dataset's labels with the matching rule of score_det.py (one to one, IoU 0.3 or the prediction's centre inside the reference scaled 1.5, ignore regions) at the experiment's confidence threshold (`matching`, default 0.5). It refuses with 400 a file the graph does not have, a file that is not in its format or names no item, a dataset of another kind, and a name an earlier arm has. The answer has no report: read it with `…/boxes/get`. Takes `Idempotency-Key`: the same key with the same body answers the same experiment, with another body 409 `idempotency_conflict` */
@@ -1780,7 +1780,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. With `dataset`, the files of a `boxes` dataset in the order of its items, each with its place in the dataset (`datasets`: the item's name, status and box count, in the same order as `files`); it takes no other filter. 400 for an invalid `limit`, `after`, `parse_status`, `name` or `dataset` */
+        /** One page of the graph's files, newest upload first, with what the parse workflow (`documents.parse`) made of each. Without `limit`, the newest 1,000. `next` is the cursor of the next page; a page can hold fewer than `limit` files while `next` is set. With `parse_status` or `name`, one SPARQL read of the `Document` facts at the published generation finds the page, and `as_of_commit_seq` names the commit it read; a file whose record no longer matches (a rename or a parse since) is left out. With `dataset`, the files of a `boxes` dataset in the order of its items, each with its place in the dataset (`datasets`: the item's name, status and box count, in the same order as `files`); it takes no other filter. With `category` (`documents` or `artifacts`), only the files of that tab: an artifact is a file with an `artifact` object (a file that LBB made for a trained model, a GPU run or an experiment, set by the write that created the record), or a file without one whose name says it is one (`mdl_`, `exp_` or `run_` and an id at the start of the name, and a role at the end or a type that is no document type; the server derives its `artifact` with `derived: true` and does not store it), and every other file, uploaded or generated, is a document; a generated file is never an artifact. The rows, the counts and the filter use the one rule. With `state`, only the files in that state, and the four states exclude one another, so a file is in exactly one: `extracted` (the parse read it), `queued` (a PDF with no parse status yet, or one this release does not know), `stored` (any other file the parse does not read; nothing waits or is broken) and `failed` (the parse failed, or a PDF it refused as `unsupported`). `category` and `state` read the records of the list, so a page can hold fewer than `limit` files while `next` is set; with `parse_status` or `name` too, the filter reads the `Document` facts first. 400 for an invalid `limit`, `after`, `parse_status`, `name`, `category`, `state` or `dataset` */
         get: operations["get_v1_files"];
         put?: never;
         /** Upload a file: the raw request body is stored once under its SHA-256, and a `Document` entity (key `file:<sha256>`) is committed for it, with its `Content` (key `content:<sha256>`) and the edge `HAS_CONTENT`. `language` and `schema` are stored on the `Document` when given. A file holds at most 1 GiB by default (the server setting `LBB_FILES_MAX_BYTES`); a larger body is refused with 413 `file_too_large` before it is read. An empty body is an empty file. The same bytes under the same name change nothing. 409 `file_generated` for the bytes of a generated file (one a workflow run wrote, or a key kept from a sandbox): delete that file first, then upload the bytes as a source. 429 `file_reclaim_in_progress` while a reclaim pass deletes the same bytes of a deleted file (seconds). Under a `file_write` execution credential (a turn of the hosted agent type; LBB's hosted workers only) the upload writes a generated file, an output: `step` is required, the server sets `origin.workflow` and `origin.run` from the credential, the file expires after `retain_days` (default 31), and no `Document`, `Content` or content log entry is written. The type is text/plain, text/markdown or application/json, the extension must match, the body holds at most 1 MiB, and one message writes at most 5 files and 4 MiB (415 `file_output_type`, 400 `file_output_content`, 403 `file_output_limit`). A file that already exists is answered with `created: false` and a `collision` (`retry` or `existing`). A person or a stack key that sends `step` gets 400, and `retain_days` too unless the request is a keep. With `source_sandbox` and `source_path` (an environment key, a console session or the `sandbox_write` execution credential of a turn of the hosted agent type, while the sandbox feature is on, else 409 `sandbox_not_enabled`) the route keeps a file of a sandbox's `/workspace` as a generated file, an output: the body is empty, `origin.sandbox` names the sandbox, the file expires after `retain_days`, and no `Document` is written. The server reads the file from the guest in parts, refuses one over 1 MiB (413 `file_too_large`) and hashes it itself; the type follows the name as for any output (415 `file_output_type`, 400 `file_output_content`), and a sandbox keeps 5 files and 4 MiB (403 `file_output_limit`). Under the `sandbox_write` credential the sandbox must be the turn's, the `Idempotency-Key` is required and is the effect id of the step, `origin` also names the workflow, run and step, the caps count per effect prefix of the turn, and the credential needs the file reclaim job in `apply` mode and no test turn. A repeat under the same `Idempotency-Key` answers the same File (`created: false`, `collision: retry`), also when the workspace file has changed. A kept file is never evidence (`source_generated`). 404 `sandbox_not_found`, 404 `sandbox_file_not_found`, 400 `sandbox_path_invalid`, 409 `sandbox_browser_closed` (a keep from a browser sandbox), 409 `sandbox_not_running`, 409 `graph_epoch_changed`, 403 `sandbox_plan_unavailable` (a keep by a Free account) */
@@ -1817,7 +1817,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The graph's files by parse status: a SPARQL count over the `Document` entities of the published generation, with the commit it holds (`as_of_commit_seq`). A file with no parse yet counts as `waiting` */
+        /** The graph's files by parse status, by state (`extracted`, `queued`, `stored`, `failed`: one each) and by category (`documents`, `artifacts`): a SPARQL count over the `Document` entities of the published generation, with the commit it holds (`as_of_commit_seq`). A file with no parse yet counts as `waiting`. A generated file (a workflow output, a file kept from a sandbox) has no `Document` and is in no count. A file with no `artifact` whose name makes it an artifact counts as one, as in the list. With `category` or `state`, every count covers those files only and agrees with `GET /v1/files` of the same filter; 400 for another value */
         get: operations["get_v1_files_counts"];
         put?: never;
         post?: never;
@@ -2682,6 +2682,23 @@ export interface paths {
         put?: never;
         /** Check one logged call now: the call goes to the graph's checks workflow (`lbb.model-checks`, instance `model-checks`) as message `check-<id>`, and the judge checks it again when it has a check (the review stays). A repeated request answers the turn already queued. 400 `model_call_not_checkable` for an embedding or a failed call; 503 when workflows are off or the catalog has no checker */
         post: operations["post_v1_models_calls_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/calls/check-sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check some of the graph's recent calls that have no check: the newest `limit` calls (1 to 25, default 10; `job` narrows them) of the last 31 days, with no check and no skipped marker, that are not embeddings, failed calls or replays of an eval run. They go to the graph's checks workflow (`lbb.model-checks`) as one message, `check-sample-<id>`: one turn, one judge call each. It spends judge money, so it passes the gates of every check first: 429 `model_budget_exceeded` when the environment's monthly model budget is spent, 429 `model_check_budget_exhausted` when the day's check budget is spent (and a Free plan is refused as for `POST /v1/models/calls/check`); a call the budgets cannot cover once the turn runs is skipped as `budget`. The answer lists the calls queued; an empty list means the graph has none to check. Takes `Idempotency-Key`: the same key answers `replayed: true` and queues nothing, and without a key the id comes from the calls, so a repeat for the same calls does too. 503 when workflows are off or the catalog has no checker. The body is optional */
+        post: operations["post_v1_models_calls_check_sample"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8899,6 +8916,12 @@ export interface components {
          *     writes leave the report out.
          */
         EvalBoxExperiment: {
+            /**
+             * Format: int32
+             * @description How many of its arms have a run that has not ended (`queued`,
+             *     `starting`, `running` or `uploading`). Present with `status`.
+             */
+            active_runs?: number | null;
             /** @description The arms, in the order they were added. */
             arms: components["schemas"]["EvalBoxArm"][];
             /** @description When it was created, RFC 3339. */
@@ -8914,6 +8937,7 @@ export interface components {
             /** @description `eval_experiment`. */
             object: string;
             report?: null | components["schemas"]["EvalBoxReport"];
+            status?: null | components["schemas"]["EvalBoxExperimentStatus"];
         };
         /**
          * @description `POST /v1/evals/experiments/boxes`: a box experiment on a `boxes`
@@ -8951,6 +8975,11 @@ export interface components {
             /** @description `list`. */
             object: string;
         };
+        /**
+         * @description Where a box experiment stands: one word for its arms together.
+         * @enum {string}
+         */
+        EvalBoxExperimentStatus: "empty" | "running" | "failed" | "done";
         /**
          * @description False positives of an arm, by cause (a reduced form of the TIDE
          *     taxonomy). Their sum is `fp`, less the predictions an ignore region
@@ -9152,6 +9181,13 @@ export interface components {
              *     that balance. `reserved` is the same number with its currency.
              */
             reserved_eur: number;
+            /**
+             * @description The id of the run (`run_…`), the `id` of its row in
+             *     `GET /v1/compute/runs` and the key of its log and its charge. Set when
+             *     a read finds the run; absent in the record the server stores and when
+             *     the run's own record cannot be read.
+             */
+            run_id?: string | null;
             /** @description When the GPU was asked for, RFC 3339. */
             started?: string | null;
         };
@@ -13620,6 +13656,7 @@ export interface components {
              *     to run, 2 for a recipe).
              */
             contract: number;
+            dataset_use?: null | components["schemas"]["EvalRunModelDatasetUse"];
             /**
              * @description The id to pass as `model` (a model to run), `recipe` (a recipe to train
              *     with) or `base` (a trained model, `mdl_…`).
@@ -13644,6 +13681,25 @@ export interface components {
             status?: null | components["schemas"]["EvalModelStatus"];
             /** @description `detect`: boxes on images. `train`: a recipe that trains a detector. */
             task: string;
+        };
+        /**
+         * @description How a model used one dataset, as the model's run recorded it. A field the
+         *     record does not hold is absent: unknown, never zero.
+         */
+        EvalRunModelDatasetUse: {
+            /**
+             * Format: int32
+             * @description The items of the dataset that the run read. Absent for an evaluation
+             *     target, whose items the run does not count.
+             */
+            items?: number | null;
+            /**
+             * @description The frozen version of the dataset the run used (`rel_…`), when the run
+             *     recorded one.
+             */
+            release?: string | null;
+            /** @description `train`, `val` or `evaluate`. */
+            role: string;
         };
         /** @description `GET /v1/evals/models`: the models a run can use. */
         EvalRunModelList: {
@@ -14263,6 +14319,37 @@ export interface components {
             missing: number;
         };
         /**
+         * @description What a machine-made file is and what it belongs to. Every id is optional:
+         *     a writer sets the ones it knew when it stored the file, and an absent id is
+         *     unknown, never "none". The server sets every field. A request never does.
+         *     An artifact the server derived from a name has `derived` set and holds only
+         *     what the name says.
+         */
+        FileArtifact: {
+            /**
+             * @description The kind of file: one of [`FILE_ARTIFACT_ROLES`] (`weights`, `config`,
+             *     `metrics`, `manifest`, `predictions`). A later release may add a role.
+             */
+            artifact_role: string;
+            /**
+             * @description `true` when the server told that the file is an artifact from its name
+             *     and its media type, because its record has no `artifact` (a file stored
+             *     before the object existed). The record stores no such value: a derived
+             *     artifact is read, never written, and it holds only what the name says
+             *     (the role, and one of `model_id`, `experiment_id` and `gpu_run_id`).
+             *     Absent on an artifact its writer stated.
+             */
+            derived?: boolean;
+            /** @description The experiment (`exp_`) whose arm made the file. */
+            experiment_id?: string | null;
+            /** @description The GPU run (`run_`) that made the file. */
+            gpu_run_id?: string | null;
+            /** @description The trained model (`mdl_`) the file belongs to. */
+            model_id?: string | null;
+            /** @description The name of that model when the file was stored. */
+            model_name?: string | null;
+        };
+        /**
          * @description One cell of a sheet. `value` is what the workbook stores for the cell,
          *     as text; `formula` is the cell's formula text, kept apart from it. LBB
          *     never calculates a formula: a formula cell has the value its file stored,
@@ -14328,10 +14415,26 @@ export interface components {
              */
             as_of_commit_seq?: number | null;
             /**
+             * @description The same files by [`FileCategory`] (`documents`, `artifacts`); a
+             *     category with no file has no key. Absent in an answer of a server from
+             *     before the category.
+             */
+            by_category?: {
+                [key: string]: number;
+            };
+            /**
              * @description The files by `parse_status` (`parsed`, `unsupported`, `failed`), and
              *     `waiting` for a file with none yet.
              */
             by_parse_status: {
+                [key: string]: number;
+            };
+            /**
+             * @description The same files by [`FileState`] (`extracted`, `queued`, `stored`,
+             *     `failed`); a state with no file has no key. Absent in an answer of a
+             *     server from before the state.
+             */
+            by_state?: {
                 [key: string]: number;
             };
             /**
@@ -14551,6 +14654,7 @@ export interface components {
         };
         /** @description One file of a graph. */
         FileRecord: {
+            artifact?: null | components["schemas"]["FileArtifact"];
             /** Format: int64 */
             bytes: number;
             /**
@@ -18089,6 +18193,36 @@ export interface components {
             queued: boolean;
         };
         /**
+         * @description `POST /v1/models/calls/check-sample`: check some of the graph's recent calls
+         *     that have no check. The body is optional.
+         */
+        ModelCallCheckSampleRequest: {
+            job?: null | components["schemas"]["ModelJob"];
+            /**
+             * Format: int32
+             * @description The most calls to check: 1 to 25, default 10.
+             */
+            limit?: number | null;
+        };
+        /** @description The answer of `POST /v1/models/calls/check-sample`. */
+        ModelCallCheckSampleResponse: {
+            /**
+             * @description The calls queued for a check, newest first. Empty when the graph has no
+             *     recent call without a check, and when the request is a repeat.
+             */
+            calls: string[];
+            /**
+             * Format: int32
+             * @description How many calls this request queued: the length of `calls`.
+             */
+            queued: number;
+            /**
+             * @description The request met an earlier one: the same `Idempotency-Key`, or the same
+             *     calls. That one queued the checks, and this one queued nothing.
+             */
+            replayed?: boolean;
+        };
+        /**
          * @description Why a logged call used its model (`ModelCall::choice`): the row in force
          *     when the call resolved its model, in the row's words.
          */
@@ -18332,10 +18466,24 @@ export interface components {
             model_answer?: string | null;
             provider: string;
             review?: null | components["schemas"]["ModelCheckReview"];
+            /**
+             * @description The run of that workflow that made the call
+             *     (`ModelCall.origin.run.run_id`), when its caller named one. Absent
+             *     otherwise, and on a check written before this field.
+             */
+            run_id?: string | null;
             summary: string;
             truth: components["schemas"]["ModelCheckTruth"];
             /** Format: int32 */
             v: number;
+            /**
+             * @description The named workflow the checked call counts under
+             *     (`ModelCall.origin.workflow`; for an embed, the workflow of its run's
+             *     identity), as the check was written. Absent for a call of no workflow,
+             *     and on a check written before this field: absent is unknown, so read
+             *     the call (`GET /v1/models/calls/get`) for its origin.
+             */
+            workflow?: string | null;
         };
         /** @description The check of a call, in a list row. */
         ModelCheckBrief: {
@@ -18909,6 +19057,15 @@ export interface components {
             /** Format: int64 */
             at_ms: number;
             by: string;
+            /**
+             * Format: int64
+             * @description How many Review inbox items of this job's calibration sessions are open
+             *     now: the questions people have not answered yet. Read when the answer is
+             *     made, never stored. Absent when the Review inbox does not file
+             *     calibration questions on this server, or the count could not be read:
+             *     absent is unknown, never zero.
+             */
+            open_items?: number | null;
             /** @description The session it came from. */
             session: string;
             /** Format: double */
@@ -19129,6 +19286,11 @@ export interface components {
         };
         /** @description `GET /v1/models/trials?graph`: trials, newest first, without their calls. */
         ModelTrialListResponse: {
+            /**
+             * @description Pass as `after` for the next page of the same list. Absent on the last
+             *     page. A page can hold fewer than `limit` trials while it is set.
+             */
+            next_after?: string | null;
             trials: components["schemas"]["ModelTrial"][];
         };
         /** @description A model: the candidate of a trial, or the model a job uses now. */
@@ -40048,6 +40210,8 @@ export interface operations {
                 workflow?: string;
                 /** @description only the experiments on this dataset */
                 dataset?: string;
+                /** @description only the experiments whose arm A or arm B runs this model for a use (a trained model's `mdl_…`, or any model id) */
+                model?: string;
                 /** @description queued, running, done, failed or cancelled */
                 status?: string;
                 /** @description experiments, 1 to 50; default 20 */
@@ -40344,6 +40508,8 @@ export interface operations {
                 stack?: string;
                 /** @description only the experiments on this dataset */
                 dataset?: string;
+                /** @description only the experiments with an arm that runs this model (a trained model's `mdl_…`): the arm's `model` or the model its run uses */
+                model?: string;
                 /** @description experiments, 1 to 50; default 20 */
                 limit?: string;
                 /** @description the `next_cursor` of the previous page */
@@ -43431,6 +43597,8 @@ export interface operations {
                  * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
                  */
                 stack?: string;
+                /** @description only the models of this graph whose data named this dataset (`ds_…`) in any role, newest first: those trained here, with the dataset's `train`, `val` or `evaluate` role, its item count and the release the run recorded (each absent when the run did not record it), and those that ran outside LBB. No catalog model or recipe is listed. At most the 200 newest trained models of the first 500 runs, and the newest external models; no cursor */
+                dataset?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -49504,10 +49672,14 @@ export interface operations {
                 dataset?: string;
                 /** @description the `next` cursor of the previous page of the same list */
                 after?: string;
-                /** @description only the files of this parse status: `parsed`, `unsupported`, `failed`, or `waiting` for a file without one */
+                /** @description only the files of this parse status: `parsed`, `unsupported`, `failed`, or `waiting` for a file without one. `waiting` is any type: a PDF the parse has not read and every file the parse never visits (use `state=queued` for the PDFs that wait) */
                 parse_status?: string;
                 /** @description only the files whose name contains this text, in any case (at most 255 characters) */
                 name?: string;
+                /** @description only the files of this tab: `documents` or `artifacts` (a file LBB made for a trained model, a GPU run or an experiment, stated by its writer or told by its name) */
+                category?: string;
+                /** @description only the files in this state: `extracted`, `queued`, `stored` or `failed`; a file is in exactly one */
+                state?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -50286,6 +50458,10 @@ export interface operations {
                  * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
                  */
                 stack?: string;
+                /** @description count only the files of this tab: `documents` or `artifacts` */
+                category?: string;
+                /** @description count only the files in this state: `extracted`, `queued`, `stored` or `failed` */
+                state?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
@@ -59371,6 +59547,153 @@ export interface operations {
             };
         };
     };
+    post_v1_models_calls_check_sample: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelCallCheckSampleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCallCheckSampleResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_v1_models_calls_get: {
         parameters: {
             query?: {
@@ -61137,6 +61460,8 @@ export interface operations {
                 workflow?: string;
                 /** @description one use: `extract`, `decide` or `embed` */
                 use?: string;
+                /** @description only the rows that run this model now (a trained model's `mdl_…`, or any model id): the environment's and each workflow's of the graph. The cursor and the page are over the rows left */
+                model?: string;
                 /** @description the `next_cursor` of the previous page */
                 cursor?: string;
                 /** @description rows, 1 to 200; default 50 */
@@ -64404,6 +64729,10 @@ export interface operations {
                 job?: string;
                 /** @description trials, 1 to 50; default 20 */
                 limit?: string;
+                /** @description only the trials that test this model or compare it with the model in use (a trained model's `mdl_…`, or any model id). A page reads at most five times `limit` trials, so it can hold fewer while `next_after` is set */
+                model?: string;
+                /** @description the `next_after` of the previous page of the same list */
+                after?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
