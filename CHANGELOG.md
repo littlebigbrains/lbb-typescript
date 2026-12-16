@@ -4,6 +4,16 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- Files, model checks and box experiments gain optional fields. The generated types add `FileArtifact` and
+  `FileRecord.artifact` (the `artifact_role` and the `model_id`, `model_name`, `gpu_run_id` and `experiment_id` of a
+  file LBB made for a trained model, a GPU run or an experiment; `derived` is `true` on one that the server told from the
+  name of a file stored before the object existed), `FileCounts.by_state` and `by_category`,
+  `ModelCheck.workflow` and `run_id`, `ModelThreshold.open_items`, `EvalBoxExperiment.status` (`empty`, `running`,
+  `failed` or `done`) with `active_runs`, `EvalBoxRun.run_id`, `EvalRunModel.dataset_use` and
+  `ModelTrialListResponse.next_after`. `ModelCallCheckSampleRequest` and `ModelCallCheckSampleResponse` type
+  `POST /v1/models/calls/check-sample`, which queues judge checks for a sample of recent calls. The new list filters
+  (`category`, `state`, `model`, `dataset`) are query parameters of the HTTP routes. Every new field is optional and
+  absent on a record from before; every existing field and call is unchanged.
 - Run results say why an input has no value or failed. `WorkflowRunInput` and the results of `runResults` carry an optional
   `reason` (`{code, label, detail?, source?}`, the type `WorkflowRunReason`); `run_counts` carries `cause_groups`
   (`WorkflowRunCauseGroup`, the reasons of every input grouped by code, the largest first). A run summary and the
