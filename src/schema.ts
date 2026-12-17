@@ -18233,8 +18233,10 @@ export interface components {
              *     the other fields name.
              */
             fallback?: boolean;
+            fallback_reason?: null | components["schemas"]["ModelFallbackReason"];
             /** @description The row in force (`mch_…`); absent for a test's model. */
             id?: string | null;
+            requested?: null | components["schemas"]["ModelTrialModel"];
             scope: components["schemas"]["ModelChoiceScope"];
             source: components["schemas"]["ModelChoiceSource"];
         };
@@ -18335,6 +18337,12 @@ export interface components {
              * @description The call's attempt (`ModelCall::attempt`).
              */
             attempt?: number | null;
+            /**
+             * @description How the call is billed when it has no price of its own
+             *     (`ModelCall::billing`, added to the row 2026-12-16): `gpu_time` for a
+             *     call a GPU serving pod answered. A row written before has none.
+             */
+            billing?: string | null;
             check?: null | components["schemas"]["ModelCheckBrief"];
             choice?: null | components["schemas"]["ModelCallChoice"];
             /** @description Why the call failed, at most 160 characters. */
@@ -18787,6 +18795,19 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * @description Why a call that asked for one model was answered by another: a closed,
+         *     task-neutral set of causes. A reason says what the server could tell, never
+         *     which task asked, so a reranker, a reasoning call and a decision call share
+         *     the words. `pod_starting` to `unavailable` are the causes of a trained model
+         *     that a GPU pod or a peer serves; `no_key` is a chosen model of a provider the
+         *     environment holds no key for. A later version may add words: a reader of this
+         *     version decodes one it does not know as `unknown`.
+         *
+         *     **[PIN]** every wire name below.
+         * @enum {string}
+         */
+        ModelFallbackReason: "pod_starting" | "gpu_capacity" | "gpu_balance" | "gpu_cap" | "gpu_busy" | "gpu_disabled" | "busy" | "too_large" | "timeout" | "answer_refused" | "unavailable" | "no_key" | "unknown";
         /**
          * @description What LBB used a model for. Every call has one job.
          * @enum {string}
