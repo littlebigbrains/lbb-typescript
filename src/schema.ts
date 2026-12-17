@@ -4810,7 +4810,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every workflow with a trigger of the environment's graphs, one page over many graphs, ordered by graph, starter and name. A row holds the graph, the starter, the target, the triggers (a watch names its class and fields), the owned outputs, the status of `/v1/workflows/triggered` (`blocked`, `pending`, `lag_commits`, `running`, `spend`, `budget_usd_per_month`; `outputs` is absent) and the newest kept run. A page holds at most `limit` workflows and reads at most 50 graphs, each within 4 s and the page within 12 s. A graph that fails or does not answer in time is named in `unread` and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used */
+        /** Every workflow of the environment's graphs, one page over many graphs. `data` holds the workflows with a trigger, ordered by graph, starter and name: a row holds the graph, the starter, the target, the triggers (a watch names its class and fields), the owned outputs, the status of `/v1/workflows/triggered` (`blocked`, `pending`, `lag_commits`, `running`, `spend`, `budget_usd_per_month`; `outputs` is absent) and the newest kept run (with `cost_micro_usd` when its summary recorded model usage). `include` adds the message workflows (`message_workflows`: each instance as `/v1/workflows/instances` shows it, with its graph) and the activity graph runs (`activity_graph_runs`: each run as `/v1/workflows` shows it, with its graph) of the same graphs: in a graph the workflows with a trigger come first, then the message workflows by id, then the runs by id. A page holds at most `limit` rows of every kind together and reads at most 50 graphs, each within 4 s and the page within 12 s. A graph that fails or does not answer in time is named in `unread` and the page goes on. Follow `next_cursor` while `has_more`; a page can be empty and still have more. The credential must have the whole environment as its scope: the environment key or a console session. An environment read; the graph scope is not used */
         get: operations["get_v1_workflows_environment_triggered"];
         put?: never;
         post?: never;
@@ -29113,16 +29113,48 @@ export interface components {
             oldest_waiting_message_at_ms?: number | null;
         };
         /**
-         * @description `GET /v1/workflows/environment/triggered`: ordered by graph, then
-         *     starter, then name.
+         * @description One activity graph run of a graph of the environment: the run as
+         *     `GET /v1/workflows` shows it, with its graph.
+         */
+        WorkflowEnvironmentGraphRun: {
+            graph_id: string;
+            run: components["schemas"]["WorkflowRun"];
+        };
+        /**
+         * @description One message workflow of a graph of the environment: the instance as
+         *     `GET /v1/workflows/instances` shows it, with its graph. Every identity of
+         *     the graph is listed, the engine's own (`starter.<name>` and its shards)
+         *     included.
+         */
+        WorkflowEnvironmentInstance: {
+            graph_id: string;
+            instance: components["schemas"]["WorkflowInstance"];
+        };
+        /**
+         * @description `GET /v1/workflows/environment/triggered`: in a graph, the workflows with
+         *     a trigger first (starter, then name), then the message workflows (id),
+         *     then the activity graph runs (id); the graphs in order.
          */
         WorkflowEnvironmentList: {
+            /**
+             * @description The activity graph runs of this page's graphs. Present only when the
+             *     request said `include=activity_graph_runs`, as `message_workflows`.
+             */
+            activity_graph_runs?: components["schemas"]["WorkflowEnvironmentGraphRun"][] | null;
+            /** @description The workflows with a trigger of this page. */
             data: components["schemas"]["WorkflowEnvironmentRow"][];
             /**
              * @description More graphs or more workflows follow. A page can hold no workflow
-             *     and still say so.
+             *     and still say so. `limit` counts the rows of every kind together.
              */
             has_more: boolean;
+            /**
+             * @description The message workflows of this page's graphs. Present, and empty when
+             *     the page holds none, only when the request said
+             *     `include=message_workflows`; a server that does not know `include`
+             *     leaves it out. Every graph of the page that is in `unread` has none.
+             */
+            message_workflows?: components["schemas"]["WorkflowEnvironmentInstance"][] | null;
             /** @description Pass as `cursor` for the next page; absent on the last page. */
             next_cursor?: string | null;
             /** @description `list`. */
@@ -29175,6 +29207,17 @@ export interface components {
         };
         /** @description The newest run of a workflow that is kept. */
         WorkflowEnvironmentRun: {
+            /**
+             * Format: int64
+             * @description What the run's model calls cost, in millionths of a US dollar of base
+             *     cost, as on the run summary (`usage.cost_micro_usd`). It is the
+             *     figure that every other model amount of the API is, so a client shows
+             *     it in the currency of the account as it shows those. Absent when the
+             *     run's summary recorded no model usage (no call and no cost): a run
+             *     that made no model call, a worker's workflow that reported none, or a
+             *     summary stored before usage was kept. Absent is not zero.
+             */
+            cost_micro_usd?: number | null;
             /** Format: int64 */
             ended_at_ms: number;
             /** @description The run's id (`GET /v1/workflows/named/runs/get?graph=&name=&run=`). */
@@ -81531,8 +81574,10 @@ export interface operations {
                 stack?: string;
                 /** @description the `next_cursor` of the previous page */
                 cursor?: string;
-                /** @description workflows, 1 to 200; default 100 */
+                /** @description rows of every kind together, 1 to 200; default 100 */
                 limit?: string;
+                /** @description a comma-separated list of `message_workflows` and `activity_graph_runs`: the kinds to list besides the workflows with a trigger. Absent: only those. A server that does not know `include` ignores it and leaves both arrays out of the answer */
+                include?: string;
                 /** @description `true` adds `observed_writes` to the rows of your worker's workflows: the classes their commits added instances of, tied by the step effect id sent as `Idempotency-Key`. Absent from a row: unknown. Bounded: the graph's newest 512 commits of 30 days, 16 commits opened per workflow, 2 s per graph */
                 observed_writes?: string;
             };

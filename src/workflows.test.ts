@@ -818,6 +818,78 @@ test("environmentTriggered reads a page of the environment's workflows", async (
   await client.workflows.named.list({ observedWrites: true });
   assert.equal(seen[2]?.url.pathname, "/v1/workflows/named");
   assert.equal(seen[2]?.url.searchParams.get("observed_writes"), "true");
+  // The kinds besides the workflows with a trigger are asked for by name.
+  await client.workflows.environmentTriggered({
+    include: ["message_workflows", "activity_graph_runs"],
+  });
+  assert.equal(
+    seen[3]?.url.searchParams.get("include"),
+    "message_workflows,activity_graph_runs",
+  );
+  await client.workflows.environmentTriggered({ include: [] });
+  assert.equal(seen[4]?.url.searchParams.has("include"), false);
+});
+
+test("environmentTriggered types the kinds a page was asked for and the cost of a run", async () => {
+  const client = new LbbClient({
+    baseUrl: "http://localhost:7400",
+    maxRetries: 0,
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          object: "list",
+          data: [
+            {
+              graph_id: "main",
+              name: "crawl",
+              starter: "workflow",
+              workflow: { workflow_type: "acme.crawl", version: "v1" },
+              runs_in: "worker",
+              triggers: [],
+              paused: false,
+              status: { state: "ready" },
+              last_run: {
+                id: "1796348640000-starter.crawl-1",
+                outcome: "done",
+                started_at_ms: 1,
+                ended_at_ms: 2,
+                cost_micro_usd: 4200,
+              },
+            },
+          ],
+          message_workflows: [
+            {
+              graph_id: "main",
+              instance: {
+                id: "sync-1",
+                workflow_type: "acme.sync",
+                version: "v1",
+                state: {},
+                status: "idle",
+                created_at_ms: 1,
+                updated_at_ms: 2,
+                sequence: 3,
+                completed_turns: 0,
+                pending_messages: 0,
+                history_through: 0,
+                current_turn: null,
+              },
+            },
+          ],
+          activity_graph_runs: [],
+          has_more: false,
+          unread: [],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  });
+  const page = await client.workflows.environmentTriggered({
+    include: ["message_workflows", "activity_graph_runs"],
+  });
+  assert.equal(page.data[0]?.last_run?.cost_micro_usd, 4200);
+  assert.equal(page.message_workflows?.[0]?.graph_id, "main");
+  assert.equal(page.message_workflows?.[0]?.instance.id, "sync-1");
+  assert.deepEqual(page.activity_graph_runs, []);
 });
 
 test("durable signal wait releases the worker and resumes from the received checkpoint", async () => {

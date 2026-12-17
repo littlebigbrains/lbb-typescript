@@ -4,6 +4,14 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- One environment read lists every kind of workflow. `client.workflows.environmentTriggered({ include: ["message_workflows",
+  "activity_graph_runs"] })` adds the message workflows and the activity graph runs of the same graphs to the page.
+  The generated types add `WorkflowEnvironmentList.message_workflows` (`WorkflowEnvironmentInstance`: the `graph_id`
+  and the `instance` as `GET /v1/workflows/instances` shows it) and `activity_graph_runs` (`WorkflowEnvironmentGraphRun`:
+  the `graph_id` and the `run`). `limit` counts the rows of every kind together, and a server that does not know
+  `include` leaves both arrays out. `WorkflowEnvironmentRun.cost_micro_usd` (the `last_run` of a row) is the run's model
+  cost in millionths of a US dollar, absent when its summary recorded no model usage. Every new field is optional;
+  every existing field and call is unchanged.
 - Files, model checks and box experiments gain optional fields. The generated types add `FileArtifact` and
   `FileRecord.artifact` (the `artifact_role` and the `model_id`, `model_name`, `gpu_run_id` and `experiment_id` of a
   file LBB made for a trained model, a GPU run or an experiment; `derived` is `true` on one that the server told from the

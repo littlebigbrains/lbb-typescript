@@ -884,25 +884,36 @@ export class WorkflowNamespace {
     return this.client.request("GET", `${base}/environment/summary`, options);
   }
   /**
-   * Every workflow with a trigger of the environment's graphs, one page over
-   * many graphs: each row's graph, triggers, owned outputs, status
-   * (`blocked` included) and newest run. Pass `next_cursor` as `cursor`
-   * while `has_more`; a page can be empty and still have more. A graph of
-   * the page that could not be read is in `unread`. An environment read; the
-   * graph scope is not used. `observedWrites` adds `observed_writes` to your
-   * worker's workflows, as on `named.list`.
+   * Every workflow of the environment's graphs, one page over many graphs.
+   * `data` holds the workflows with a trigger: each row's graph, triggers,
+   * owned outputs, status (`blocked` included) and newest run (with
+   * `cost_micro_usd` when its summary recorded model usage). `include` adds
+   * the message workflows (`message_workflows`) and the activity graph runs
+   * (`activity_graph_runs`) of the same graphs, each as the graph's own list
+   * route shows it; `limit` counts the rows of every kind together, and a
+   * server that does not know `include` leaves both arrays out. Pass
+   * `next_cursor` as `cursor` while `has_more`; a page can be empty and still
+   * have more. A graph of the page that could not be read is in `unread`. An
+   * environment read; the graph scope is not used. `observedWrites` adds
+   * `observed_writes` to your worker's workflows, as on `named.list`.
    */
   environmentTriggered(
     options: {
       cursor?: string;
       limit?: number;
+      include?: ("message_workflows" | "activity_graph_runs")[];
       observedWrites?: boolean;
     } & CallOptions = {},
   ): Promise<Schemas["WorkflowEnvironmentList"]> {
-    const { cursor, limit, observedWrites, ...opts } = options;
+    const { cursor, limit, include, observedWrites, ...opts } = options;
     return this.client.request("GET", `${base}/environment/triggered`, {
       ...opts,
-      query: { cursor, limit, observed_writes: observedWrites || undefined },
+      query: {
+        cursor,
+        limit,
+        include: include?.length ? include.join(",") : undefined,
+        observed_writes: observedWrites || undefined,
+      },
     });
   }
 }
