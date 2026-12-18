@@ -3996,7 +3996,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List review items of every kind, the latest update first. The canonical list: /v1/ontology/suggestions is the view of kind change. Pass next_cursor as cursor for the next page */
+        /** List review items of every kind, the latest update first (`updated` descending, then `id`). The canonical list: /v1/ontology/suggestions is the view of kind change. Every filter applies before `limit`, so a page is full while more items match. Pass next_cursor as cursor for the next page; the cursor is opaque and its form can change. `total_count` is the number of items that match the filters on all pages (absent while the summary index is still being built; then follow the cursors). To read a large inbox in parallel, or only what changed, split it by `updated_since` and `updated_until` */
         get: operations["get_v1_reviews"];
         put?: never;
         /** Ask a person: file a review item of kind value, choice, grade or answer, or update the one with the same key (a change is filed with POST /v1/ontology/suggestions). `wait` names the run that waits for the answer */
@@ -23907,14 +23907,22 @@ export interface components {
          * @enum {string}
          */
         ReviewItemKind: "change" | "value" | "choice" | "grade" | "answer";
-        /** @description `GET /v1/reviews`: newest update first. */
+        /** @description `GET /v1/reviews`: newest update first (`updated` descending, then `id`). */
         ReviewItemList: {
             data: components["schemas"]["ReviewItem"][];
             /** @description More items match: pass `next_cursor` as `cursor`. */
             has_more: boolean;
+            /** @description Opaque: pass it as `cursor` for the next page. Its form can change. */
             next_cursor?: string | null;
             /** @description Always `list`. */
             object: string;
+            /**
+             * Format: int64
+             * @description The items that match the filters on all pages, the cursor not
+             *     applied. Absent when this read did not cover the whole inbox (an
+             *     index still being built): follow `next_cursor` to reach every item.
+             */
+            total_count?: number | null;
         };
         /** @description One option of a `choice` item, or one grade of a `grade` item. */
         ReviewOption: {
@@ -73025,6 +73033,10 @@ export interface operations {
                 key?: string;
                 /** @description The items of one owner record Evals filed for: a calibration session, a model call's check, a golden */
                 eval_id?: string;
+                /** @description RFC 3339: items updated at or after it */
+                updated_since?: string;
+                /** @description RFC 3339: items updated before it */
+                updated_until?: string;
             };
             header?: {
                 /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */

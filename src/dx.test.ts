@@ -171,6 +171,21 @@ test("reviews list and patterns take the owner record of an eval item", async ()
   ]);
 });
 
+test("reviews list takes an update time range", async () => {
+  const { fetch, urls } = queuedFetch([]);
+  const client = new LbbClient({ baseUrl: "http://h", fetch });
+
+  await client.reviews.list({
+    status: "open",
+    updatedSince: new Date("2026-12-01T00:00:00Z"),
+    updatedUntil: "2026-12-02T00:00:00Z",
+  });
+
+  assert.deepEqual(urls, [
+    "http://h/v1/reviews?status=open&updated_since=2026-12-01T00%3A00%3A00.000Z&updated_until=2026-12-02T00%3A00%3A00Z",
+  ]);
+});
+
 test("fit sources namespace maps each operation to its route", async () => {
   const { fetch, urls, bodies } = queuedFetch([]);
   const client = new LbbClient({ baseUrl: "http://h", fetch });
