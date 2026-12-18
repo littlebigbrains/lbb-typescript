@@ -2900,9 +2900,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Which model each use of a workflow runs. Without `workflow`: the environment's row of each use (`extract`, `decide`, `embed`), then each workflow's own choice on the graph. With `workflow`: the row in force for each use of that workflow, its own, else the environment's, else the use's default (`source: default`). A row names its `scope` (`environment` or `workflow`), the `model`, how it was chosen (`source`: `person`, or `default`), `since`, `by`, the model before (`previous`), the use's `default` and the models it can run on this server (`options`, with efforts, list prices and whether the server holds their key). 404 `named_workflow_not_found` */
+        /** Which model each use of a workflow runs. Without `workflow`: the environment's row of each use (`extract`, `decide`, `embed`), then each workflow's own choice on the graph. With `workflow`: the row in force for each use of that workflow, its own, else the environment's, else the use's default (`source: default`). A row names its `scope` (`environment` or `workflow`), the `model`, how it was chosen (`source`: `person`, or `default`), `since`, `by`, the model before (`previous`), the use's `default` and the models it can run on this server (`options`, with efforts, list prices and whether the server holds their key; a workflow's row also lists the trained models of the graph and the models other graphs shared with the environment, and the environment's row lists the shared models, each with `shared`). 404 `named_workflow_not_found` */
         get: operations["get_v1_models_choices"];
-        /** Choose the model of a use, for the environment or for one workflow of the graph (`workflow`): from the next call on (a step of LBB's workflows from its next step; other nodes within 30 s), the use runs that model and each call names the choice in the call log (`choice`). The model is one of the row's `options`, with an effort it takes. The same request again changes nothing. Takes `Idempotency-Key`: a repeat answers the saved row, and the same key with another request is 409 `idempotency_conflict`. 400 `model_choice_unsupported` (`param` `use` for `embed` or an unknown use, `model` for a model the use cannot run), 409 `model_choice_unavailable` when this server holds no key for the provider or cannot price the model, 404 `named_workflow_not_found` */
+        /** Choose the model of a use, for the environment or for one workflow of the graph (`workflow`): from the next call on (a step of LBB's workflows from its next step; other nodes within 30 s), the use runs that model and each call names the choice in the call log (`choice`). The model is one of the row's `options`, with an effort it takes; the environment's row (no `workflow`) takes a trained model only when it is shared with the environment (`PUT /v1/models/shares`). The same request again changes nothing. Takes `Idempotency-Key`: a repeat answers the saved row, and the same key with another request is 409 `idempotency_conflict`. 400 `model_choice_unsupported` (`param` `use` for `embed` or an unknown use, `model` for a model the use cannot run, or a trained model of one graph that is not shared with the environment), 409 `model_choice_unavailable` when this server holds no key for the provider or cannot price the model, or no GPU serving pod of this environment can serve the shared model, 404 `named_workflow_not_found` */
         put: operations["put_v1_models_choices"];
         post?: never;
         /** Remove a choice: the use runs the next level (a workflow's use the environment's choice, the environment's use its default). Answers `{id, object: "model_choice", deleted: true}`; a delete of no choice, or repeated, answers the same. Takes `Idempotency-Key` as `PUT` does */
@@ -3034,6 +3034,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/models/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The trained models other graphs shared with this environment (`graph` is ignored): per model its name, base, task, the tasks it serves, the scope and the source (`environment` and `graph`), whether a GPU serving pod of this environment can serve it now (`served_here`) and, if not, why (`not_served_because`: `gpu_serving_off`, `no_base` or `not_pro`). A model whose source graph was reset or deleted is not listed */
+        get: operations["get_v1_models_shared"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The finished trained models of the graph (at most 50, newest first) and how widely each is shared: `graph` (only this graph), or `environment` (every graph of this environment, on the environment's GPU). A row says who set the scope and when (`by`, `since`), whether it can be shared (`shareable`) and, if not, why (`not_shareable_because`: `full_weights`, `base_not_servable`, `not_finished` or `no_config`). `scopes_available` lists the scopes a `PUT` takes on this server */
+        get: operations["get_v1_models_shares"];
+        /** Set how widely a trained model of the graph is shared: `graph` or `environment`. An environment-wide model is used by every graph of the environment: as the environment's model for a use (`PUT /v1/models/choices`), in any workflow, and in model trials and switches. It runs on the environment's own GPU serving pod; no weights are copied. The same scope again changes nothing and answers the row. Narrowing is live at once on this node and within 5 s on every other: a call that used the model in another graph runs the next model. 400 `model_share_invalid` (unknown field, scope or model id), 400 `model_share_unsupported` (not a finished LoRA model of this graph with a readable config and a servable base), 409 `model_share_scope_unavailable` (`workspace` is not offered yet), 409 `model_share_limit_reached` (64 shared models in the environment), 409 `model_share_record_unsupported` (the record was written by a newer version of the server), 409 `model_share_contended` (too many concurrent writes; send it again) */
+        put: operations["put_v1_models_shares"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/models/split-audit": {
         parameters: {
             query?: never;
@@ -3061,7 +3096,7 @@ export interface paths {
         /** The graph's switched tasks: per task the model it uses on this graph, the model before, the trial that met the bar with its report, who switched and when. A task without a switch uses the catalog's model */
         get: operations["get_v1_models_switches"];
         put?: never;
-        /** Switch a task of the graph to the candidate of a trial that meets the bar: from the next call on, the task uses that model (and effort) on this graph. `ask` switches to a Claude model, `route` to a Jev model. 409 `trial_not_qualified` when the trial does not meet the bar, 409 `switch_unsupported` when the task cannot run on the candidate's provider, 409 `trial_outdated` when the trial compared the candidate with another model than the one the task uses now (test it again). A switch or a revert ends the task's open trials that compare with another model */
+        /** Switch a task of the graph to the candidate of a trial that meets the bar: from the next call on, the task uses that model (and effort) on this graph. `ask` switches to a Claude model, `route` to a Jev model, and `route`, `fit`, `rerank` and `label` to a trained model that serves the job (the graph's own, or one another graph shared with the environment). 409 `trial_not_qualified` when the trial does not meet the bar, 409 `switch_unsupported` when the task cannot run on the candidate's provider, 409 `trial_outdated` when the trial compared the candidate with another model than the one the task uses now (test it again). A switch or a revert ends the task's open trials that compare with another model */
         post: operations["post_v1_models_switches"];
         delete?: never;
         options?: never;
@@ -3258,7 +3293,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What a model trial can test on the graph: per job (route, fit, rerank, label, ask) the model it uses now, its checked calls of the last three months, and the candidate models with their efforts, prices and whether this server holds their key; whether trials can run here (workflows and a checker), and the default and largest cost limit of one trial */
+        /** What a model trial can test on the graph: per job (route, fit, rerank, label, ask) the model it uses now, its checked calls of the last three months, and the candidate models with their efforts, prices and whether this server holds their key (a trained model of the graph, or one that another graph shared with the environment (`shared`), is a candidate of each job its config serves); whether trials can run here (workflows and a checker), and the default and largest cost limit of one trial */
         get: operations["get_v1_models_trials_options"];
         put?: never;
         post?: never;
@@ -19017,6 +19052,67 @@ export interface components {
              */
             v: number;
         };
+        /**
+         * @description One trained model of a graph and how widely it is shared
+         *     (`GET /v1/models/shares`, `PUT /v1/models/shares`).
+         */
+        ModelShare: {
+            /** @description The base the model was trained on. */
+            base: string;
+            /** @description Who set the scope (`account:<id>` or `key:<id>`); `null` for a model never shared. */
+            by?: string | null;
+            /** @description The model id, `mdl_` and 24 hex characters. */
+            model: string;
+            /** @description The name of the training run. */
+            name: string;
+            /** @description Why it cannot: `full_weights`, `base_not_servable`, `not_finished` or `no_config`. */
+            not_shareable_because?: string | null;
+            /** @description `model_share`. */
+            object: string;
+            scope: components["schemas"]["ModelShareScope"];
+            /** @description The tasks the model's config serves. */
+            serves: string[];
+            /** @description The scope can be set above `graph`. */
+            shareable: boolean;
+            /** @description When the scope was set, RFC 3339; `null` for a model that was never shared. */
+            since?: string | null;
+            /** @description The task the model was trained for (`decide`, `rerank`, `generate`). */
+            task: string;
+        };
+        /** @description An environment as a consumer sees another: its name and slug, never its id. */
+        ModelShareEnvironment: {
+            name: string;
+            slug: string;
+        };
+        /** @description `GET /v1/models/shares?graph`. */
+        ModelShareListResponse: {
+            /** @description The finished trained models of the graph (at most 50), newest first. */
+            data: components["schemas"]["ModelShare"][];
+            /** @description `list`. */
+            object: string;
+            /** @description The scopes this server accepts in a `PUT`. */
+            scopes_available: components["schemas"]["ModelShareScope"][];
+        };
+        /** @description `PUT /v1/models/shares?graph`. */
+        ModelShareRequest: {
+            /** @description The model id of a finished trained model of the graph. */
+            model: string;
+            scope: components["schemas"]["ModelShareScope"];
+        };
+        /**
+         * @description Who can use a trained model.
+         * @enum {string}
+         */
+        ModelShareScope: "graph" | "environment" | "workspace";
+        /** @description Where a shared model comes from. */
+        ModelShareSource: {
+            /** @description The environment the model was trained in. */
+            environment: components["schemas"]["ModelShareEnvironment"];
+            /** @description The graph the model was trained in. `null` for a model of another environment. */
+            graph?: string | null;
+            /** @description How wide the model is shared: `environment` or `workspace`. */
+            scope: components["schemas"]["ModelShareScope"];
+        };
         ModelSignature: {
             alg: string;
             key_id: string;
@@ -19273,6 +19369,7 @@ export interface components {
              */
             processed_outside_eu?: boolean;
             provider: string;
+            shared?: null | components["schemas"]["ModelShareSource"];
             /**
              * @description A trial of it that meets the bar can switch the task to it: the task
              *     can run on this provider (`ask`: Claude; `route`: Jev).
@@ -26598,6 +26695,28 @@ export interface components {
              */
             overlap_at_k: number;
             query: string;
+        };
+        /** @description A model other graphs shared with this environment (`GET /v1/models/shared`). */
+        SharedModel: {
+            base: string;
+            model: string;
+            name: string;
+            /** @description Why not: `gpu_serving_off`, `no_base` or `not_pro`. */
+            not_served_because?: string | null;
+            /** @description `shared_model`. */
+            object: string;
+            scope: components["schemas"]["ModelShareScope"];
+            /** @description A GPU serving pod of this environment can serve the model now. */
+            served_here: boolean;
+            serves: string[];
+            source: components["schemas"]["ModelShareSource"];
+            task: string;
+        };
+        /** @description `GET /v1/models/shared`. */
+        SharedModelListResponse: {
+            data: components["schemas"]["SharedModel"][];
+            /** @description `list`. */
+            object: string;
         };
         /**
          * @description The stored form, one JSON object per NDJSON line. **[PIN]** the field set
@@ -63000,6 +63119,433 @@ export interface operations {
                     "Lbb-Version"?: string;
                     /** @description Deprecation policy; no fabricated Sunset date */
                     Link?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_models_shared: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedModelListResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_v1_models_shares: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelShareListResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    put_v1_models_shares: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelShareRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelShare"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
                     /** @description Request correlation id */
                     "X-Request-Id"?: string;
                     [name: string]: unknown;

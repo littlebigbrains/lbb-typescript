@@ -1954,6 +1954,85 @@ export class ModelChoicesNamespace {
   }
 }
 
+/** Options of {@link ModelSharesNamespace.list}. */
+export interface ModelShareListOptions extends CallOptions {
+  /** The graph whose models are listed, when it is not the client's graph. */
+  graph?: string;
+}
+
+/** The body of {@link ModelSharesNamespace.set}. */
+export interface ModelShareSetParams {
+  /** The model id of a finished trained model of the graph (`mdl_…`). */
+  model: string;
+  /** `graph` (only this graph) or `environment` (every graph of the environment). */
+  scope: Schemas["ModelShareScope"];
+  /** The graph the model was trained in, when it is not the client's graph. */
+  graph?: string;
+}
+
+/**
+ * Shared trained models: who can use a model trained in one graph. A model is
+ * used by its own graph (`graph` scope) until you share it with the
+ * environment (`environment` scope): then every graph of the environment can
+ * use it, as the environment's model for a use (`models.choices.put` without
+ * `workflow`), in any workflow, and in model trials and switches. It runs on
+ * the environment's own GPU serving pod: no weights are copied, and the calls
+ * are logged in the graph that makes them.
+ *
+ * ```ts
+ * const { data } = await lbb.models.shares.list();
+ * await lbb.models.shares.set({ model: data[0].model, scope: "environment" });
+ * const shared = await lbb.models.shared();
+ * ```
+ */
+export class ModelSharesNamespace {
+  constructor(private readonly client: LbbClient) {}
+
+  /**
+   * The finished trained models of the graph (at most 50, newest first) and
+   * how widely each is shared (`scope`), whether it can be shared
+   * (`shareable`) and, if not, why (`not_shareable_because`: `full_weights`,
+   * `base_not_servable`, `not_finished`, `no_config`). `scopes_available`
+   * lists the scopes `set` takes.
+   */
+  list(
+    options: ModelShareListOptions = {},
+  ): Promise<Schemas["ModelShareListResponse"]> {
+    const { graph, ...opts } = options;
+    return this.scoped(graph).request("GET", "/v1/models/shares", opts);
+  }
+
+  /**
+   * Set how widely a trained model of the graph is shared. The same scope
+   * again changes nothing and returns the row. Narrowing is live at once on
+   * the node that took the request and within five seconds on every other: a
+   * call that used the model in another graph runs the next model.
+   *
+   * Errors: `400 model_share_invalid` (an unknown field, scope or model id),
+   * `400 model_share_unsupported` (not a finished LoRA model of this graph
+   * with a readable config and a servable base), `409
+   * model_share_scope_unavailable` (`workspace` is not offered yet), `409
+   * model_share_limit_reached` (64 shared models), `409
+   * model_share_record_unsupported`, `409 model_share_contended` (send it
+   * again).
+   */
+  set(
+    params: ModelShareSetParams,
+    opts: CallOptions = {},
+  ): Promise<Schemas["ModelShare"]> {
+    const { graph, ...body } = params;
+    return this.scoped(graph).request("PUT", "/v1/models/shares", {
+      ...opts,
+      retry: opts.retry ?? true,
+      body,
+    });
+  }
+
+  private scoped(graph: string | undefined): LbbClient {
+    return graph === undefined ? this.client : this.client.withScope({ graph });
+  }
+}
+
 /**
  * Instructions: your notes and worked examples for a use of a model (`ask`:
  * the answer loop of `query.ask`), kept as content-addressed versions. A
@@ -2161,6 +2240,8 @@ export class ModelsNamespace {
   readonly trials: ModelTrialsNamespace;
   readonly switches: ModelSwitchesNamespace;
   readonly choices: ModelChoicesNamespace;
+  /** The sharing of the graph's trained models with the environment. */
+  readonly shares: ModelSharesNamespace;
   /** Calibration sessions and the thresholds currently in force. */
   readonly calibration: ModelCalibrationNamespace;
 
@@ -2168,7 +2249,20 @@ export class ModelsNamespace {
     this.trials = new ModelTrialsNamespace(client);
     this.switches = new ModelSwitchesNamespace(client);
     this.choices = new ModelChoicesNamespace(client);
+    this.shares = new ModelSharesNamespace(client);
     this.calibration = new ModelCalibrationNamespace(client);
+  }
+
+  /**
+   * The trained models other graphs shared with this environment: per model
+   * its name, base and task, the tasks it serves, the source (environment and
+   * graph), whether a GPU serving pod of this environment can serve it now
+   * (`served_here`) and, if not, why (`not_served_because`:
+   * `gpu_serving_off`, `no_base`, `not_pro`). Use one with
+   * `models.choices.put`.
+   */
+  shared(opts: CallOptions = {}): Promise<Schemas["SharedModelListResponse"]> {
+    return this.client.request("GET", "/v1/models/shared", opts);
   }
 
   /** The applied thresholds of `route` and `fit`, and a workflow's applied gate. */

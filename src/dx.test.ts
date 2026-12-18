@@ -440,6 +440,59 @@ test("model choices map each operation to its route", async () => {
   });
 });
 
+test("models.shares lists, sets and reads what other graphs shared, in the client's graph or another", async () => {
+  const row = {
+    object: "model_share",
+    model: "mdl_0123456789abcdef01234567",
+    scope: "environment",
+  };
+  const { fetch, urls, methods, bodies, headers } = queuedFetch([
+    {
+      body: {
+        object: "list",
+        scopes_available: ["graph", "environment"],
+        data: [row],
+      },
+    },
+    { body: row },
+    { body: { ...row, scope: "graph" } },
+    { body: { object: "list", data: [] } },
+  ]);
+  const client = new LbbClient({ baseUrl: "http://h", graph: "crm", fetch });
+
+  const listed = await client.models.shares.list();
+  await client.models.shares.set({
+    model: "mdl_0123456789abcdef01234567",
+    scope: "environment",
+  });
+  const narrowed = await client.models.shares.set({
+    model: "mdl_0123456789abcdef01234567",
+    scope: "graph",
+    graph: "other",
+  });
+  const shared = await client.models.shared();
+
+  assert.deepEqual(listed.scopes_available, ["graph", "environment"]);
+  assert.equal(narrowed.scope, "graph");
+  assert.deepEqual(shared.data, []);
+  assert.deepEqual(urls, [
+    "http://h/v1/models/shares?graph=crm",
+    "http://h/v1/models/shares?graph=crm",
+    "http://h/v1/models/shares?graph=other",
+    "http://h/v1/models/shared?graph=crm",
+  ]);
+  assert.deepEqual(methods, ["GET", "PUT", "PUT", "GET"]);
+  assert.deepEqual(JSON.parse(bodies[1] ?? ""), {
+    model: "mdl_0123456789abcdef01234567",
+    scope: "environment",
+  });
+  assert.deepEqual(JSON.parse(bodies[2] ?? ""), {
+    model: "mdl_0123456789abcdef01234567",
+    scope: "graph",
+  });
+  assert.equal(headers[0]["idempotency-key"], undefined);
+});
+
 test("a model choice applies an experiment's B and the row names it", async () => {
   const experiment = "exp_1791967648726a1b2c3d4e5f6";
   const { fetch, bodies } = queuedFetch([
