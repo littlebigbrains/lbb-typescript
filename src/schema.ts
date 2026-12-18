@@ -19090,7 +19090,7 @@ export interface components {
             data: components["schemas"]["ModelShare"][];
             /** @description `list`. */
             object: string;
-            /** @description The scopes this server accepts in a `PUT`. */
+            /** @description The scopes this server accepts in a `PUT`: `workspace` is there on a server with accounts. */
             scopes_available: components["schemas"]["ModelShareScope"][];
         };
         /** @description `PUT /v1/models/shares?graph`. */
@@ -26701,7 +26701,10 @@ export interface components {
             base: string;
             model: string;
             name: string;
-            /** @description Why not: `gpu_serving_off`, `no_base` or `not_pro`. */
+            /**
+             * @description Why not: `gpu_serving_off`, `no_base`, `not_pro`, or `flag_off` (a model of another
+             *     environment of the workspace, and this cell has not turned that on).
+             */
             not_served_because?: string | null;
             /** @description `shared_model`. */
             object: string;
@@ -26715,6 +26718,12 @@ export interface components {
         /** @description `GET /v1/models/shared`. */
         SharedModelListResponse: {
             data: components["schemas"]["SharedModel"][];
+            /**
+             * @description The list reads the shares of at most 20 other environments of the workspace; `true` when
+             *     the workspace has more, which this page leaves out. A server of an earlier release sends none:
+             *     read it as `false`.
+             */
+            has_more?: boolean;
             /** @description `list`. */
             object: string;
         };
