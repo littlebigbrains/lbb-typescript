@@ -35,7 +35,14 @@ export interface ReviewListOptions extends CallOptions {
   /** The items of one owner record Evals filed for: a calibration
    * session, a model call's check, a golden (`eval.id`). */
   evalId?: string;
+  /** Items updated at or after this time (RFC 3339 or a `Date`). */
+  updatedSince?: string | Date;
+  /** Items updated before this time (RFC 3339 or a `Date`). */
+  updatedUntil?: string | Date;
 }
+
+const isoTime = (value?: string | Date): string | undefined =>
+  value instanceof Date ? value.toISOString() : value;
 
 /**
  * Review: questions for a person (human in the loop). A review item asks
@@ -65,7 +72,9 @@ export class ReviewsNamespace {
 
   /**
    * One page of items, the latest update first. Pass `next_cursor` as
-   * `cursor` for the next page, or iterate every item with `all`.
+   * `cursor` for the next page, or iterate every item with `all`. The
+   * cursor is opaque. `total_count` counts the matches on all pages; read a
+   * large inbox in parallel by `updatedSince` / `updatedUntil` ranges.
    */
   list(options: ReviewListOptions = {}): Promise<Schemas["ReviewItemList"]> {
     const {
@@ -79,6 +88,8 @@ export class ReviewsNamespace {
       cursor,
       key,
       evalId,
+      updatedSince,
+      updatedUntil,
       ...opts
     } = options;
     return this.client.request("GET", "/v1/reviews", {
@@ -94,6 +105,8 @@ export class ReviewsNamespace {
         cursor,
         key: Array.isArray(key) ? key.join(",") : key,
         eval_id: evalId,
+        updated_since: isoTime(updatedSince),
+        updated_until: isoTime(updatedUntil),
       },
     });
   }
