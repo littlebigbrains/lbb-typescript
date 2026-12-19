@@ -508,12 +508,56 @@ export class EmbeddingsNamespace {
    * Move every embedding of the graph to another model (one model per
    * graph). Each builds a new version; the graph switches at once when
    * every embedding has it ready, so a search never mixes two models.
+   * `{ provider: "lbb", model: "base:<slug>" }` moves onto an open embedding
+   * model of the cell, `{ provider: "lbb", model: "mdl_…" }` onto a trained
+   * embedder; `availability` (`cpu_query`, `warm`, `on_demand`) says how a
+   * search finds an LBB model while its GPU pod is cold. The answer carries
+   * `estimate` (GPU time, shown and never held).
    */
   setModel(
     body: Schemas["EmbeddingModelRequest"],
     opts: CallOptions = {},
   ): Promise<Schemas["EmbeddingListResponse"]> {
     return this.client.request("PUT", "/v1/embeddings/model", {
+      ...opts,
+      body,
+    });
+  }
+
+  /**
+   * Go back to the model the last move left, while its 14-day burn-in
+   * holds the previous vectors: only the texts that changed are embedded
+   * again. 409 `embedding_revert_unavailable` after the burn-in.
+   */
+  revert(opts: CallOptions = {}): Promise<Schemas["EmbeddingListResponse"]> {
+    return this.client.request("POST", "/v1/embeddings/model/revert", {
+      ...opts,
+    });
+  }
+
+  /**
+   * End the burn-in of the last model move now: the previous vectors are
+   * reclaimed and no revert is possible after it.
+   */
+  finalize(opts: CallOptions = {}): Promise<Schemas["EmbeddingListResponse"]> {
+    return this.client.request("POST", "/v1/embeddings/model/finalize", {
+      ...opts,
+    });
+  }
+
+  /**
+   * The `retrieve` check of the model move now building: the same queries
+   * (yours, or the graph's search goldens) searched in the serving space and
+   * the shadow space at one snapshot, the pooled top hits graded, and both
+   * scored (nDCG@10, recall@10, MRR) with the paired bootstrap 95% interval
+   * of the delta. A move onto a trained embedder switches only after a
+   * passing check.
+   */
+  check(
+    body: Schemas["EmbeddingCheckRequest"] = {},
+    opts: CallOptions = {},
+  ): Promise<Schemas["EmbeddingCheck"]> {
+    return this.client.request("POST", "/v1/embeddings/model/check", {
       ...opts,
       body,
     });
