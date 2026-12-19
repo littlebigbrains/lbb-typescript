@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+- Move a graph onto an LBB embedding model and back. `client.embeddings.setModel({ provider: "lbb", model, availability? })` takes an open base (`base:<slug>`) or a trained embedder (`mdl_…`) and answers with `estimate` (GPU time, shown and never held); `client.embeddings.check(...)` runs the `retrieve` check of the move now building, `revert()` goes back within the 14-day burn-in (only changed texts are embedded again) and `finalize()` ends it. `client.embeddings.list()` shows `previous_model_id`, `previous_dim`, `moved_at`, `burn_in_until`, `next_dim` and `check`, and a search takes `space: "next"`. The generated types add `EmbeddingCheck`, `EmbeddingCheckRequest`, `EmbeddingMoveEstimate`, `EmbeddingAvailability` and `SearchSpace`. Every existing field and call is unchanged. The routes need a server with `LBB_EMBED_SERVING` on.
+
 ## 0.44.0 (2026-12-19)
 
 - Read the review list by update time. `client.reviews.list({ updatedSince, updatedUntil })` (RFC 3339 or a `Date`) keeps the items updated at or after `updatedSince` and before

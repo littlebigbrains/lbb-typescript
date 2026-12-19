@@ -474,9 +474,60 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Move every embedding of the graph to another model (one model per graph): each builds a new version beside the serving one, and the graph switches to the new model at once when every embedding has it ready */
+        /** Move every embedding of the graph to another model (one model per graph): each builds a new version beside the serving one, and the graph switches to the new model at once when every embedding has it ready. The model is a catalog model, an open base (`provider: "lbb"`, `model: "base:<slug>"`) or a trained embedder (`mdl_…`); `availability` chooses how a search finds an LBB model while its GPU pod is cold. The answer carries the estimate of the move (GPU time, shown and never held) and, after the switch, the 14-day burn-in */
         put: operations["put_v1_embeddings_model"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/embeddings/model/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The `retrieve` check of the model move now building: the same queries (yours, or the graph's search goldens) searched in the serving space and the shadow space at one snapshot, the pooled top hits graded (a person's or a golden's grade first, then the judge's), recall@10, nDCG@10 and MRR of both with the paired bootstrap 95% interval of the delta. A move onto a trained embedder switches only after a passing check; a move onto an open model needs none. 409 `embedding_shadow_not_ready` while no new version is ready */
+        post: operations["post_v1_embeddings_model_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/embeddings/model/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End the burn-in of the last model move now: the previous vectors are no longer held and `graph index-gc` reclaims them. No revert is possible after it */
+        post: operations["post_v1_embeddings_model_finalize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/embeddings/model/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Go back to the embedding model the last move left, while its 14-day burn-in holds the previous vectors: a move back that reuses the previous vectors whose text hash still matches and embeds only the texts that changed. 409 `embedding_revert_unavailable` without a previous model, after the burn-in, or when a previous version was reclaimed */
+        post: operations["post_v1_embeddings_model_revert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7743,6 +7794,12 @@ export interface components {
             v: number;
         };
         /**
+         * @description How a search finds an embedding model that runs on a GPU pod while the pod is cold (U12, U14 of
+         *     Slice 2). The setting of the environment.
+         * @enum {string}
+         */
+        EmbeddingAvailability: "cpu_query" | "warm" | "on_demand";
+        /**
          * @description A pass over every instance of the class: the first backfill of a
          *     version, or a rescan when the commit deltas are not available.
          */
@@ -7792,6 +7849,96 @@ export interface components {
          * @enum {string}
          */
         EmbeddingCandidateKind: "text" | "value" | "link";
+        /**
+         * @description The `retrieve` check of a model move (U11, Slice 2): the same queries searched in the serving
+         *     space and the shadow space at one snapshot, the pooled top hits graded, and the two scored.
+         */
+        EmbeddingCheck: {
+            at_seq?: null | components["schemas"]["CommitSeq"];
+            created_at: string;
+            /**
+             * Format: int64
+             * @description Pairs the judge graded for this check.
+             */
+            graded_pairs: number;
+            /**
+             * Format: double
+             * @description The share of the pooled hits that have a grade (a person's, a golden's or the judge's).
+             */
+            judged_at_k: number;
+            /**
+             * Format: int32
+             * @description `k` of every `@k` figure.
+             */
+            k: number;
+            /** Format: double */
+            ndcg_ci_high: number;
+            /** Format: double */
+            ndcg_ci_low: number;
+            /**
+             * Format: double
+             * @description `next − serving` for nDCG@k, with the paired bootstrap 95% interval.
+             */
+            ndcg_delta: number;
+            next: components["schemas"]["EmbeddingCheckScores"];
+            /** Format: int32 */
+            next_dim: number;
+            /**
+             * @description The model the move goes to when the check ran; a check of another model is no check of the
+             *     move now building.
+             */
+            next_model_id: string;
+            /**
+             * @description The move passes when the low end of the nDCG@k delta is above 0, recall@k is not worse
+             *     beyond its interval and `judged_at_k` is at least 0.6.
+             */
+            passed: boolean;
+            /**
+             * Format: int64
+             * @description Queries with a graded hit, of those searched.
+             */
+            queries: number;
+            /** @description Why it did not pass, in plain words. */
+            reasons?: string[];
+            /** Format: double */
+            recall_ci_high: number;
+            /** Format: double */
+            recall_ci_low: number;
+            /**
+             * Format: double
+             * @description The same for recall@k.
+             */
+            recall_delta: number;
+            /** Format: int64 */
+            searched: number;
+            serving: components["schemas"]["EmbeddingCheckScores"];
+            /** Format: int32 */
+            serving_dim: number;
+            /** @description The model the graph serves. */
+            serving_model_id: string;
+        };
+        /** @description Run the `retrieve` check of the move now building (`POST /v1/embeddings/model/check`). */
+        EmbeddingCheckRequest: {
+            /**
+             * Format: int32
+             * @description Pairs the judge may grade, at most 200 (the default).
+             */
+            max_graded?: number | null;
+            /**
+             * @description Held-out queries to search (at most 40). Without them the check uses the graph's search
+             *     goldens.
+             */
+            queries?: string[];
+        };
+        /** @description The scores of one space of an [`EmbeddingCheck`]. */
+        EmbeddingCheckScores: {
+            /** Format: double */
+            mrr: number;
+            /** Format: double */
+            ndcg_at_k: number;
+            /** Format: double */
+            recall_at_k: number;
+        };
         /** @description Declare or change an embedding (`PUT /v1/embeddings`). */
         EmbeddingDeclareRequest: {
             /** @description The class IRI. */
@@ -7874,21 +8021,40 @@ export interface components {
             };
         };
         EmbeddingListResponse: {
+            /** @description When the burn-in ends (RFC 3339): 14 days after the move. */
+            burn_in_until?: string | null;
+            check?: null | components["schemas"]["EmbeddingCheck"];
             /** Format: int32 */
             dim?: number | null;
             embeddings: components["schemas"]["EmbeddingStatus"][];
+            estimate?: null | components["schemas"]["EmbeddingMoveEstimate"];
             /**
              * @description The embedding model of the graph: every serving embedding of the
              *     graph uses it, so one query vector serves a search over all classes.
              *     Absent before the first declaration (the catalog's model applies then).
              */
             model_id?: string | null;
+            /** @description When the last move switched the graph (RFC 3339). */
+            moved_at?: string | null;
+            /**
+             * Format: int32
+             * @description The vector size of the model a move goes to.
+             */
+            next_dim?: number | null;
             /**
              * @description The model a move goes to: every embedding builds a version with it,
              *     and the graph switches when all are ready (the search keeps
              *     `model_id` until then).
              */
             next_model_id?: string | null;
+            /** Format: int32 */
+            previous_dim?: number | null;
+            /**
+             * @description The burn-in of the last move (U10, Slice 2): the model the graph served before it moved.
+             *     Its vectors stay held until `burn_in_until`; `POST /v1/embeddings/model/revert` goes back to
+             *     them, and `POST /v1/embeddings/model/finalize` ends the burn-in at once.
+             */
+            previous_model_id?: string | null;
         };
         /**
          * @description One version (`…/<name>/v<n>/manifest.json`, CAS): its recipe, its runs,
@@ -7923,16 +8089,74 @@ export interface components {
          *     embedding has it ready, so a search never mixes two models.
          */
         EmbeddingModelRequest: {
+            availability?: null | components["schemas"]["EmbeddingAvailability"];
             /**
              * Format: int32
-             * @description The vector dimension; the model's when absent.
+             * @description The vector dimension; the model's when absent (an LBB model's native size).
              */
             dim?: number | null;
+            /**
+             * @description A catalog model, or an LBB model: `base:<slug>` (an open embedding model of the cell) or
+             *     `mdl_…` (a trained embedder).
+             */
             model: string;
+            /**
+             * @description `lbb` for a `base:<slug>` or `mdl_…` model (U12, Slice 2); absent or `openrouter` for a
+             *     catalog model, as before.
+             */
+            provider?: string | null;
+        };
+        /**
+         * @description The estimate of a model move (never a hold): instances × average tokens ÷ the rate of the pod
+         *     × the hourly price of its GPU.
+         */
+        EmbeddingMoveEstimate: {
+            /**
+             * Format: int32
+             * @description Tokens a text has on average.
+             */
+            avg_tokens: number;
+            /** @description `default` (the node's figure; nothing was measured for the model) or `measured`. */
+            basis: string;
+            /**
+             * Format: double
+             * @description GPU seconds the move takes.
+             */
+            gpu_seconds: number;
+            /**
+             * Format: int64
+             * @description Texts the move embeds: the entries of the serving versions.
+             */
+            texts: number;
+            /**
+             * Format: double
+             * @description Tokens the pod embeds in a second.
+             */
+            tokens_per_second: number;
+            /**
+             * Format: double
+             * @description The estimate in USD.
+             */
+            usd: number;
+            /**
+             * Format: double
+             * @description The hourly price of the GPU in USD (pinned).
+             */
+            usd_per_hour: number;
         };
         /** @description Why an embedding builds no new vectors, and when it goes on. */
         EmbeddingPaused: {
-            /** @description `model_budget`: the environment's monthly model budget is spent. */
+            /**
+             * @description Why nothing new is built. `model_budget`: the environment's monthly model budget is spent.
+             *     For an embedding model that runs on a GPU pod (`base:<slug>` or `mdl_…`, U12 of Slice 2):
+             *     `model_starting` (the pod starts), `gpu_cap` (the environment's monthly GPU limit is reached;
+             *     `resumes_at` is the first day of the next month), `gpu_capacity` (the supplier has no GPU
+             *     now), `gpu_busy` (another call or job holds the GPU), `gpu_balance` (the balance cannot hold
+             *     more GPU time) or `gpu_disabled` (GPU serving is off for the environment). Two more words
+             *     are final until a person acts: `embedding_model_lost` (the trained model's source data was
+             *     erased; the graph moves back by itself) and `artifact_changed` (the base or adapter of the
+             *     model no longer matches what the version was built with; move to another model).
+             */
             reason: string;
             /**
              * @description The latest time the build goes on: the reset of the budget, the first
@@ -26048,6 +26272,7 @@ export interface components {
              */
             rerank?: boolean | null;
             shown?: null | components["schemas"]["SearchShown"];
+            space?: null | components["schemas"]["SearchSpace"];
             /** @description The query text; embedded with the serving version's model. */
             text?: string | null;
             top_k?: number | null;
@@ -26227,6 +26452,11 @@ export interface components {
             /** Format: float */
             vector?: number | null;
         };
+        /**
+         * @description The vectors a search reads (`space` of [`SearchRequest`]).
+         * @enum {string}
+         */
+        SearchSpace: "serving" | "next";
         /**
          * @description How a `to` value matched an entity.
          * @enum {string}
@@ -36472,6 +36702,439 @@ export interface operations {
                 "application/json": components["schemas"]["EmbeddingModelRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingListResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_embeddings_model_check: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingCheck"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_embeddings_model_finalize: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingListResponse"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_embeddings_model_revert: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+                /** @description Stable client-generated key for safely retrying mutations and supervision writes. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
