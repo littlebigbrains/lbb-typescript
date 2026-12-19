@@ -4,6 +4,8 @@ All notable changes to the `@littlebigbrain/client` package are documented here.
 
 ## Unreleased
 
+## 0.44.0 (2026-12-19)
+
 - Read the review list by update time. `client.reviews.list({ updatedSince, updatedUntil })` (RFC 3339 or a `Date`) keeps the items updated at or after `updatedSince` and before
   `updatedUntil`, so a large inbox can be read in parallel ranges. The list is now one order over the whole inbox (newest
   update first, then by id), and the generated `ReviewItemList` adds the optional `total_count`: the items that match
