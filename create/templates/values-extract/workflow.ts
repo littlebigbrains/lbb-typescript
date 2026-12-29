@@ -1,6 +1,6 @@
 // values-extract: fill properties of a class from the text of its
 // instances, each value with a verbatim quote. The rules are those of LBB's
-// `values.extract@v1` (lbb-graph-query/src/infer_llm.rs); its eval
+// `values.extract@v1`; its eval
 // (eval.test.ts) runs both on the same recorded model answers.
 //
 // A triggered workflow of the starter workflow `workflow` watches a class and

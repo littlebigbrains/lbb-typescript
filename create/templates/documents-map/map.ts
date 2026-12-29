@@ -1,7 +1,6 @@
 // The parts of documents-map that need no I/O: names, the ontology the
 // questions offer, the subject of a mention, the decision model's questions,
-// and the proposals. Adapted from the LBB-run `documents.map@v1`
-// (database/crates/lbb-graph-query/src/documents/map.rs and map_store.rs).
+// and the proposals. Adapted from the LBB-run `documents.map@v1`.
 import { createHash } from "node:crypto";
 import {
   ENTITY_IRI_NAMESPACE,

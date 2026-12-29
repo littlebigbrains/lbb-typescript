@@ -1,6 +1,6 @@
 // Grade a run of the link workflow against a gold file: link precision at
 // the gate and recall, cluster purity and completeness, the review share,
-// and identity precision (general linking 9.2). The gold file's format is in
+// and identity precision. The gold file's format is in
 // grade.ts.
 //
 // A run on a graph of your stack (it reads the mentions with SPARQL and the

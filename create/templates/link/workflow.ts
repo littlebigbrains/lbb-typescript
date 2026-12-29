@@ -1,5 +1,5 @@
 // link: connect the mentions of the same thing across the records of a
-// graph (general linking: identities on records).
+// graph (identities on records).
 //
 // The workflow reads records of the classes its settings name (contacts,
 // leads, organizations, deals, notes). Each record's names and keys are its
@@ -59,8 +59,7 @@ const watchedFields = (fields: Settings["fields"][string]) =>
 /**
  * The named workflows that send the records here: one per class, and one
  * that watches the accepted review items. A named workflow takes one watch
- * trigger in this release, so the classes of the design's one workflow
- * (general linking 3.1) are one named workflow each. The first declares
+ * trigger, so each class is one named workflow. The first declares
  * what the workflow owns.
  */
 export function workflows(settings: Settings = defaults): Schemas["NamedWorkflowRequest"][] {
@@ -97,7 +96,7 @@ const property = (name: string, value_type: string) => ({
   value_type,
 });
 
-/** The classes, properties and relations the workflow writes (general linking 2.5): `lbb.evolve(ontology())`. */
+/** The classes, properties and relations the workflow writes : `lbb.evolve(ontology())`. */
 export function ontology(settings: Settings = defaults): Schemas["OntologyEvolveOp"][] {
   const classes = Object.keys(settings.fields);
   return [

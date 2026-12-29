@@ -8,9 +8,7 @@ the fact `procedure 4.2 USES_PART part P 114`. It writes each statement as a
 `FactProposal`; a `review` workflow (LBB's `review`, or the
 [`review`](../review/README.md) template) decides which become facts.
 
-The LBB-run version is the starter workflow `documents.map@v1`
-(`docs/reference/starter-workflows.md`, `documents.map`; design
-`docs/architecture/document-output-mapping.md`). This template is the same
+The LBB-run version is the starter workflow `documents.map@v1`. This template is the same
 pipeline in TypeScript: the workflow in `workflow.ts`, its questions, rules
 and proposals in `map.ts`.
 

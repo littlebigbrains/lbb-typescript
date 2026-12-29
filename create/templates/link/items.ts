@@ -1,10 +1,9 @@
-// The review items of the link workflow (general linking 5.5): one link
+// The review items of the link workflow: one link
 // item per thing, one no-link item per thing of the best candidate, and one
 // identity item per group of records. Pure functions.
 //
 // Every item has the origin `starter:<name>` with the label `link`, the
-// producer the inbox labels and patterns read
-// (`lbb-server/src/calibration/labels.rs`). A key names the kind and the
+// producer the inbox labels and patterns read. A key names the kind and the
 // thing, and ends in a hash of the rows: new rows file a new item, and the
 // workflow sets the item it replaces to `superseded`.
 import { ENTITY_ID_KEY_SENTINEL, type ReviewRequest, type Schemas } from "@littlebigbrain/client";

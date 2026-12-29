@@ -7,8 +7,7 @@ workflow groups those mentions into one `LinkedThing`. The links are
 references across the graph, and later checks compare what each source says
 about the thing.
 
-It reads records. The design is in
-[general linking](../../../docs/architecture/general-linking.md). The
+It reads records. The
 mentions in the pages of PDF files are linked by
 [`documents-link`](../documents-link/README.md).
 
@@ -129,14 +128,13 @@ graph. Do not run it on a graph where `documents.link` runs: both write
 
 ## Grade a run
 
-`npm run grade` (`src/grade-run.ts`) prints the metrics of general linking
-9.2: link precision at the gate and its 95% Wilson interval, pairwise
+`npm run grade` (`src/grade-run.ts`) prints the metrics of a run: link precision at the gate and its 95% Wilson interval, pairwise
 precision and recall over things, cluster purity and completeness
 (B-cubed), the review share, and identity precision and recall.
 
 ```sh
-LBB_URL=... LBB_API_KEY=... LBB_GRAPH=crm npm run grade -- --gold .lbb-datasets/link-eval/gold.json --save run.json
-npm run grade -- --gold .lbb-datasets/link-eval/gold.json --run run.json
+LBB_URL=... LBB_API_KEY=... LBB_GRAPH=crm npm run grade -- --gold gold.json --save run.json
+npm run grade -- --gold gold.json --run run.json
 ```
 
 The gold file (`lbb.link.gold.v1`) lists the groups. Each group is one real
@@ -161,7 +159,7 @@ A mention names its record (an IRI, or a name of `records`), its field
 and which equal span of the field it is (`occurrence`, default 0). With
 `complete: true`, a mention that the gold does not list is a thing of its
 own. Without it, a link to such a mention counts apart as unjudged. Keep a
-gold file of real records out of git, under `.lbb-datasets/`.
+gold file of real records out of git.
 
 ## The samples
 
@@ -174,12 +172,11 @@ The names vary: a nickname (`Bob` for `Robert`), initials (`M. Tannenholt`,
 share (`Okafor`), two people of one name at two organizations (`Alex
 Brandt`), and company domains. `samples/gold.json` holds the gold groups.
 
-## How the template differs from the design
+## Limits
 
-- A named workflow takes one watch trigger in this release, so each class is
+- A named workflow takes one watch trigger, so each class is
   a named workflow of its own. All of them run the workflow type `link`.
-- The candidates by the name index and by meaning wait for work tokens that
-  reach those routes. The keys and the neighbours find the candidates.
+- Candidates come from shared keys and neighbouring records.
 - A source turn sends its decided pairs in messages of at most 24,000
   bytes; a larger message goes in parts (`.1`, `.2`, …).
 - The things identity is an engine identity that `npm run setup` creates.

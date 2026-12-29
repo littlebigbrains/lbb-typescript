@@ -6,13 +6,12 @@ headings above it and its position. Each section has an edge `PART_OF` to
 its parent section, or to the file's `Document` when it has none. The
 edge's evidence is the heading line, and its source is the file's IRI with
 the section's lines: `https://littlebigbrain.com/e/41ab…#line=39,44` is
-lines 40 to 44 (RFC 5147,
-[evidence.md](../../../docs/reference/evidence.md#evidence-from-a-file)).
+lines 40 to 44 (RFC 5147).
 
 The template has no LBB-run version. It is a named workflow with a
 **content trigger**: LBB sends it each upload of `text/markdown`,
 `text/x-markdown` and `text/plain` within seconds, without a wait for a
-publication ([workflows.md](../../../docs/reference/workflows.md#content-triggers)).
+publication.
 A `text/plain` file is read when its name ends with `.md` or `.markdown`.
 
 ## How it runs
@@ -20,8 +19,7 @@ A `text/plain` file is read when its name ends with `.md` or `.markdown`.
 Each message holds one file. The first turn of a file:
 
 1. **Check.** Reads the file's name with a strong read, and the
-   derivation of the content for `sections@v1` and the settings
-   ([Derivations](../../../docs/reference/workflows.md#derivations)). A
+   derivation of the content for `sections@v1` and the settings. A
    content with a derivation is skipped, so the same bytes under a second
    name are read once. So is a file whose name the settings' `match` does
    not match, and a `text/plain` file without a Markdown name.
@@ -86,8 +84,7 @@ Two content workflows own one relation when no upload can reach both:
 `rows` and `sections`, both with `represents`, go on one graph, because no
 media type of one meets a media type of the other. A second workflow that
 writes `REPRESENTS` for a type that meets one of these, such as `text/*`, is
-refused with `409 workflow_owns_conflict`
-([starter-workflows.md](../../../docs/reference/starter-workflows.md#cycles-and-conflicts)).
+refused with `409 workflow_owns_conflict`.
 
 ## Commands
 

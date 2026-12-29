@@ -1,5 +1,5 @@
-// The field roles of records (general linking 3.2) and how mentions are found
-// in their fields (3.3). Pure functions: the workflow reads the records and
+// The field roles of records and how mentions are found
+// in their fields. Pure functions: the workflow reads the records and
 // asks the graph which keys exist.
 //
 // A `name` or `key:*` field gives one `self` mention per value: the value is
@@ -295,7 +295,7 @@ export function windowOf(text: string, offset: number, length: number): string {
 /**
  * The `refers` mentions of one text value: the gazetteer hits (spans with a
  * key in `known`), then the spans written like a name or a key. The longest
- * span wins where two overlap; at most `max` per value (4.4).
+ * span wins where two overlap; at most `max` per value.
  */
 export function textMentions(
   field: string,

@@ -8,8 +8,7 @@ another one. A manual's `P114` gets a `REFERS_TO` link to `P 114` of the
 parts list, with the line as evidence and the span's box on the page as
 its region.
 
-The LBB-run version is the starter workflow `documents.link@v1`
-(`docs/reference/starter-workflows.md`, "Document workflows"). This
+The LBB-run version is the starter workflow `documents.link@v1`. This
 template is the same pipeline in TypeScript: the workflow in `workflow.ts`, its
 prompts, rules and facts in `link.ts`.
 

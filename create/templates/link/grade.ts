@@ -1,4 +1,4 @@
-// Grade a run of the link workflow against a gold file (general linking 9.2):
+// Grade a run of the link workflow against a gold file:
 // link precision at the gate and recall, pairwise over things, cluster
 // purity and completeness (B-cubed), the review share, and identity
 // precision. Pure functions, and the reads that take a run from a graph.

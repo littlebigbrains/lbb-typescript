@@ -8,9 +8,7 @@ with its confidence and its evidence. This workflow writes a proposal at or
 above the gate as a fact, with the proposal as its evidence, and gives the
 others to a person: one review item per instance.
 
-The LBB-run version is the starter workflow `review@v1`
-(`docs/reference/starter-workflows.md`, "Review"; design
-`docs/architecture/document-output-mapping.md`). This template takes its
+The LBB-run version is the starter workflow `review@v1`. This template takes its
 rules, notes, counters and review items: the workflow in `workflow.ts`, the
 rules and the facts in `decision.ts`. It calls no model. Its eval runs both
 on the samples and on a fixture of every rule, and finds the same
@@ -62,7 +60,7 @@ proposal is decided once: one that has a `fact_status` already is skipped.
      states, its gate value, its line, the other new instance a link waits
      for). The type of a new instance is a required row: a person keeps it or
      dismisses the item. After the status rows the item holds each
-     statement, so its accept commits the facts (design G8); each sample names
+     statement, so its accept commits the facts; each sample names
      the rows and triplets of its fact (`rows`, `triplets`), so a person can
      leave facts out of the accept;
    - **written** otherwise: a relation as an edge whose evidence names the
@@ -96,8 +94,7 @@ and `items`.
 | `alwaysReview` | `[]` | What goes to a person whatever its confidence: `new_instance`, and predicate IRIs (`https://littlebigbrain.com/r/has_part`). Empty: the gate decides everything, a new instance too |
 
 With `["new_instance"]` every statement about a new instance goes to a
-person, whatever its confidence. That was the default of LBB's `review`
-until 2026-10-12.
+person, whatever its confidence.
 
 `trigger(settings)` names the triggered workflow `review` and owns
 `fact_status` and `review_note`. `ontology(settings)` adds the class and the
@@ -107,10 +104,10 @@ beside an LBB-run `review` on the same graph: they own the same properties.
 ## What the LBB-run version adds
 
 - **It writes the accepted facts itself.** Its item carries the statuses
-  only; its sweep writes each kept fact, the type first, and dismisses the
+  only; it then writes each kept fact, the type first, and dismisses the
   facts a person left out. A link to another new instance waits until that
   instance's item is accepted, and is dismissed with it. The template's item
-  commits its facts on accept (design G8), so such a link makes the other
+  commits its facts on accept, so such a link makes the other
   instance too.
 - **One item per instance over time.** Its items follow the open proposals
   of an instance across messages: when they change, it supersedes the open

@@ -4,21 +4,19 @@ Reads each CSV, TSV or XLSX file of a graph into one instance per row. A
 customer list gives one `Customer` per row, with the values of its
 columns. Each instance has an edge `READ_FROM` to the file's `Document`.
 The edge's evidence is the row's text, and its source is the file's IRI
-with the row: `https://littlebigbrain.com/e/41ab…#row=5`
-([evidence.md](../../../docs/reference/evidence.md#evidence-from-a-file)).
+with the row: `https://littlebigbrain.com/e/41ab…#row=5`.
 
 The template has no LBB-run version. It is a named workflow with a
 **content trigger**: LBB sends it each upload of `text/csv`,
 `text/tab-separated-values` or an XLSX workbook within seconds, without a
-wait for a publication ([workflows.md](../../../docs/reference/workflows.md#content-triggers)).
+wait for a publication.
 
 ## How it runs
 
 Each message holds one file. The first turn of a file:
 
 1. **Check.** Reads the file's name with a strong read, and the
-   derivation of the content for `rows@v1` and the settings
-   ([Derivations](../../../docs/reference/workflows.md#derivations)). A
+   derivation of the content for `rows@v1` and the settings. A
    content with a derivation is skipped, so the same bytes under a second
    name are read once. So is a file whose name the settings' `match` does
    not match. Other settings are another derivation, and read the file
@@ -83,7 +81,7 @@ no row.
 
 For an XLSX workbook the template reads one sheet: the setting `sheet`, else
 the first visible sheet. The server parses the workbook on its first read
-(`client.files.sheets`, [Spreadsheets](../../../docs/reference/files.md#spreadsheets))
+(`client.files.sheets`)
 and serves the stored values of the sheet by A1 row, so the template reads no
 byte of the file. A cell is the value its file stores, as text. A formula
 cell is its stored value, and empty when the file stored none: nothing is
@@ -132,8 +130,7 @@ Two content workflows own one relation when no upload can reach both:
 `rows` and `sections`, both with `represents`, go on one graph, because no
 media type of one meets a media type of the other. A second workflow that
 writes `REPRESENTS` for a type that meets one of these, such as `text/*`, is
-refused with `409 workflow_owns_conflict`
-([starter-workflows.md](../../../docs/reference/starter-workflows.md#cycles-and-conflicts)).
+refused with `409 workflow_owns_conflict`.
 
 ## Commands
 

@@ -1,8 +1,6 @@
 // ontology-fit: read the text of each new or changed instance of a class
 // and propose the ontology changes the text supports, as review items. The
-// rules are those of LBB's fit from text (`ontology.fit@v1`, the fit sources
-// of lbb-graph-query/src/fit_sources.rs); its eval (sdk/templates/_evals)
-// runs both on the same recorded model answers.
+// rules are those of LBB's fit from text (`ontology.fit@v1`).
 //
 // A triggered workflow of the starter workflow `workflow` watches a class and
 // its text field, and sends the new and changed instances to this workflow.

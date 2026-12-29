@@ -1,5 +1,5 @@
-// The normal forms of names, keys and codes (general linking 4.1), and the
-// block keys of a mention (4.2). Pure functions: no I/O.
+// The normal forms of names, keys and codes, and the
+// block keys of a mention. Pure functions: no I/O.
 //
 // A block key is `<kind>:<value>`, for example `name:mira ruiz tannenholt`,
 // `name:initial:tannenholt m` or `email:mira.tannenholt@northbay.example`.
@@ -195,7 +195,7 @@ export function nameWords(text: string, form: (text: string) => string = fold): 
 
 /**
  * Given-name variants (`Bob` for `Robert`): each variant to its common form.
- * The aliases people teach (5.5) add to it per thing.
+ * The aliases people teach add to it per thing.
  */
 export const NICKNAMES: Record<string, string> = {
   bob: "robert",
@@ -278,7 +278,7 @@ export function normalName(text: string): string {
   );
 }
 
-/** The initials forms (4.1): a full word part with the first letter of each other word. */
+/** The initials forms: a full word part with the first letter of each other word. */
 export function initialForms(words: NameWord[]): string[] {
   if (words.length < 2) return [];
   const out: string[] = [];
