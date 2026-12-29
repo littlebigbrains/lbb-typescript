@@ -1,4 +1,4 @@
-// The candidates of a mention (general linking 4.3) and their bounds (4.4).
+// The candidates of a mention and their bounds.
 // The queries are built here and run by the workflow; the scoring is pure.
 //
 // Block keys are graph facts: `block_key` values on each `Mention`. One read
@@ -8,7 +8,7 @@
 // things of the records within two hops of the mention's source.
 import { KEY_KINDS, keyKind, keyWeight, nameSimilarity, type KeyKind } from "./names.js";
 
-/** The bounds of the candidate sources and of a mention (4.4). */
+/** The bounds of the candidate sources and of a mention. */
 export const BOUNDS = {
   /** Candidates with an equal strong key, per mention. */
   strong: 10,

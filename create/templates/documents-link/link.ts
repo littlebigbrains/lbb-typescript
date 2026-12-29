@@ -1,8 +1,7 @@
 // The parts of documents-link that need no I/O: the page listing the models
 // read, the prompts and their checks, the candidates of a mention, the
 // decision model's questions, the link rule, and the facts the workflow
-// writes. Adapted from the LBB-run `documents.link@v1`
-// (database/crates/lbb-graph-query/src/documents/link.rs and link_store.rs).
+// writes. Adapted from the LBB-run `documents.link@v1`.
 import {
   entityRef,
   type DecideAnswer,

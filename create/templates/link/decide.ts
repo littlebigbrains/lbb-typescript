@@ -1,4 +1,4 @@
-// The decision (general linking 5.1 to 5.3): which thing a mention names.
+// The decision: which thing a mention names.
 // Pure functions: the questions, the state the model reads, the packing of
 // the requests, the link rule, and the decision by keys and rules alone.
 //
@@ -35,7 +35,7 @@ export interface Decision {
   seen?: string[];
 }
 
-/** The kinds of the kind question (5.1). */
+/** The kinds of the kind question. */
 export const KINDS: Record<string, string> = {
   person: "A person, by name, initials or a nickname.",
   organization: "A company, a team or another organization.",
@@ -230,7 +230,7 @@ export function decideRequest(
 export const estimatedTokens = (request: DecideRequest) =>
   Math.ceil(JSON.stringify(request).length / 4);
 
-/** Tokens of one request, at most (5.2). */
+/** Tokens of one request, at most. */
 export const REQUEST_TOKENS = 28_000;
 /** Mentions of one request: two questions each, 64 questions at most. */
 export const REQUEST_MENTIONS = 32;
@@ -256,7 +256,7 @@ export const effectIdOf = (request: DecideRequest) =>
   `link/d1/${hash(JSON.stringify(request)).slice(0, 48)}`;
 
 /**
- * The link rule (5.3) for one asked mention. A chosen candidate with a
+ * The link rule for one asked mention. A chosen candidate with a
  * strong key links at 1. Otherwise a chosen candidate links when the
  * linkable kinds have a probability of at least 0.5, at the smaller of that
  * and the names answer; at or above `gate` it is written, below it a person

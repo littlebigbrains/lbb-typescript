@@ -1,8 +1,6 @@
 // The parts of review that need no I/O: what a proposal's statement is in the graph's records
 // ontology, the decision (write, a person, or refused), and the facts that write it. The rules,
-// notes and item shapes are those of the LBB-run `review@v1`
-// (database/crates/lbb-graph-query/src/review.rs); its eval (sdk/templates/_evals) runs both on
-// the samples.
+// notes and item shapes are those of the LBB-run `review@v1`.
 import {
   ENTITY_ID_KEY_SENTINEL,
   ENTITY_IRI_NAMESPACE,

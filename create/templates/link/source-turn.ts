@@ -1,4 +1,4 @@
-// A turn of a source shard (general linking 8.1, 8.2): a window of records
+// A turn of a source shard: a window of records
 // of one class. Its steps:
 //
 // 1. `sources`: the records of the window, read at the message's commit,

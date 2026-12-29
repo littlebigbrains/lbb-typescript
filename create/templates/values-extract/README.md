@@ -6,13 +6,11 @@ comes with the words of the text that state it: `width_cm` 120 and
 with an edge `HAS_VALUE_SOURCE` to a `ValueSource` entity whose evidence is
 the quote.
 
-The LBB-run version is the starter workflow `values.extract@v1`
-(`docs/reference/starter-workflows.md`, "Values from text").
+The LBB-run version is the starter workflow `values.extract@v1`.
 
 ## How it runs
 
-The template follows the rules of LBB's version
-(`lbb-graph-query/src/infer_llm.rs`). Its eval runs both on the same
+The template follows the rules of LBB's version. Its eval runs both on the same
 recorded model answers and finds the same calls and outputs
 ([`../_evals/README.md`](../_evals/README.md)).
 

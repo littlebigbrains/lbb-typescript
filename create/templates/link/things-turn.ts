@@ -1,9 +1,9 @@
-// A turn of the things identity (general linking 5.4, 8.1, 8.2): the decided
+// A turn of the things identity: the decided
 // pairs of one `decided` message, grouped into things. Its steps:
 //
 // 1. `harvest`: the review items it filed that a person decided since: a
 //    kept row is a must-link, a row left out or a dismissed item a
-//    cannot-link (2.4, rule 2);
+//    cannot-link;
 // 2. `group`: the things the message touches, read from the graph; a second
 //    look at the mentions left alone; the grouping with its constraints;
 //    the anchors and IRIs, merges and splits; what changed;
@@ -700,7 +700,7 @@ async function groupStep(
 }
 
 /**
- * The second look (5.4): two turns that ran at once can each leave a new
+ * The second look: two turns that ran at once can each leave a new
  * mention alone that names the other's. For each mention this message left
  * alone, the mentions alone that share a medium or strong key with it and
  * that its turn did not compare it with are decided again, once.

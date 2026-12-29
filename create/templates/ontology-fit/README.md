@@ -8,8 +8,8 @@ evolve operations and the quotes that support it; a person accepts it, and
 the ontology changes.
 
 The LBB-run version is the starter workflow `ontology.fit@v1`, the fit
-sources of `/v1/ontology/fit-sources` (`docs/reference/fit-sources.md`). The
-template follows its rules (`lbb-graph-query/src/fit_sources.rs`); its eval
+sources of `/v1/ontology/fit-sources`. The
+template follows its rules; its eval
 runs both on the same recorded model answers and finds the same calls,
 review items and counters ([`../_evals/README.md`](../_evals/README.md)).
 

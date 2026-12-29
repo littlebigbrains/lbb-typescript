@@ -1,5 +1,5 @@
 // The settings of the link workflow, the names of its parts, and the
-// messages between them (general linking 8.1).
+// messages between them.
 //
 // One named workflow per watched class sends the class's records to its
 // source shards (`<name>-<class>`, `S` shards each). A source turn finds the
@@ -24,7 +24,7 @@ export interface Settings {
    * items have the origin `starter:<name>`.
    */
   name: string;
-  /** The role of each field of each watched class (general linking 3.2). */
+  /** The role of each field of each watched class . */
   fields: Record<string, Record<string, FieldSpec>>;
   /** A link at or above this confidence is written; a link below it goes to a person. */
   gate: number;
@@ -89,7 +89,7 @@ export const slug = (text: string) =>
 export const sourceWorkflowName = (settings: Settings, cls: string) =>
   `${settings.name}-${slug(cls)}`;
 export const reviewsWorkflowName = (settings: Settings) => `${settings.name}-reviews`;
-/** The engine identity that groups the decided pairs: one per workflow (dogfooding G9). */
+/** The engine identity that groups the decided pairs: one per workflow. */
 export const thingsId = (settings: Settings) => `${settings.name}-things`;
 
 /** The watched class of a named workflow's messages; a name of no source workflow throws. */
