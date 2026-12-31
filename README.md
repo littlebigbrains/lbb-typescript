@@ -269,6 +269,49 @@ so each half goes in its own call. The starter workflow templates in
 `sdk/templates` are complete examples; `npm create @littlebigbrain` copies
 one into a new project.
 
+## Preview an examples import
+
+These helpers send `POST /v1/evals/examples/import` with `dry_run: true` to an **existing
+examples dataset** on the scoped client. Inspect `plan.preview`; only `await plan.confirm()`
+writes, with the same request and idempotency key. Pass `{ idempotencyKey }` as the second
+argument to reuse your key after a restart. Neither preview nor import enables training
+or authorizes use of a model or processor.
+
+**Ordinary sources** (`files`, `archive`, `dataset`, `coco`, `jsonl`) require
+`examples_import_guard_v1` for the reviewed flow. Unlike legacy `importExamples`, this
+helper sends the preview's guard, including `guard.expected_preview_digest`, unchanged on
+confirmation. It binds the write to the source, mapped window and destination revisions you saw.
+
+```ts
+const plan = await client.evals.examples.previewOrdinaryImport({ dataset, source: { kind: "jsonl", file: sha } });
+console.log(plan.preview.counts, plan.preview.problems);
+// Only after approving this window's sample, mapping, counts and rights:
+// const receipt = await plan.confirm();
+// const following = await plan.previewNext(); // another dry run, or null; never confirms it
+```
+
+Each window takes at most 50 rows. A `files` list has no offset or limit: split lists over
+50 explicitly and give each list its own key. `previewNext()` keeps the original caller,
+key and source digest. To resume manually, pass the same inputs with the returned
+`next_offset` as `source.offset`, and options `{ idempotencyKey: plan.idempotencyKey,
+expectedSourceDigest: plan.preview.guard.source_digest }` from the first preview. For a
+lost response, retry **the original confirmation**. On `409 import_preview_changed`, stop:
+get a fresh preview under a new key and get approval again. Earlier windows remain written.
+
+**Synthetic routes.** On a server that supports `synthetic_routes` and has examples enabled,
+use a dataset created with `kind: "examples", template: "text.route", origin: { kind: "synthetic" }`.
+The server's `route/1` recipe uses a fictional graph, `state` and `instructions` text slots,
+six route labels and explicit independence groups. It accepts a uint32 seed and 1–8 items per
+route, not a customer graph, labels or model input. The preview includes counts, rights and
+up to six `todo` items. Confirmation creates review items, **not gold**; no model is called
+or charged. The SDK does not create the dataset as a side effect.
+
+```ts
+const plan = await client.evals.examples.previewSyntheticRoutes({ dataset, seed: 7, per_route: 2 });
+console.log(plan.preview.counts.created, plan.preview.generation.review_required);
+// Only after approval: const result = await plan.confirm();
+```
+
 ## Next steps
 
 - [Search by meaning](https://docs.littlebigbrain.com/guides/search-by-meaning/): choose which facts to embed, find records from a text description, and search inside a SPARQL query with `search:similarTo`.

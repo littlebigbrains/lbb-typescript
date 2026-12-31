@@ -12,10 +12,17 @@
 // server leaves out is optional.
 import type { LbbClient, Schemas } from "./client.js";
 import {
+  previewSyntheticRoutes,
   requestImport,
+  type EvalSyntheticRoutesRequest,
   type EvalExamplesImported,
   type EvalExamplesImportRequest,
 } from "./eval-intake.js";
+import {
+  previewOrdinaryImport,
+  type EvalOrdinaryImportRequest,
+  type EvalOrdinaryImportOptions,
+} from "./ordinary-import.js";
 import type { CallOptions } from "./transport.js";
 
 /** `ds_…`-scoped examples, by the status a person gave them. */
@@ -499,6 +506,65 @@ export interface EvalMeasurements {
   csv?: string | null;
 }
 
+export type EvalClassificationArm = Schemas["EvalClassificationArm"];
+export type EvalClassificationReport = Schemas["EvalClassificationReport"];
+export interface EvalClassificationOptions extends CallOptions {
+  release: string;
+  rootDigest: string;
+  graphEpoch: string;
+  task: string;
+  baselineSha256: string;
+  candidateSha256: string;
+}
+
+export type EvalExamplesRouteComparisonCandidatePins =
+  Schemas["EvalExamplesRouteComparisonCandidatePins"];
+export type EvalExamplesRouteComparisonEstimateRequest =
+  Schemas["EvalExamplesRouteComparisonEstimateRequest"];
+export type EvalExamplesRouteComparisonEstimateSpend =
+  Schemas["EvalExamplesRouteComparisonEstimateSpend"];
+export type EvalExamplesRouteComparisonEstimate =
+  Schemas["EvalExamplesRouteComparisonEstimate"];
+export type EvalExamplesRouteComparisonRequest =
+  Schemas["EvalExamplesRouteComparisonRequest"];
+export type EvalExamplesRouteComparisonSpend =
+  Schemas["EvalExamplesRouteComparisonSpend"];
+export type EvalExamplesRouteComparison =
+  Schemas["EvalExamplesRouteComparison"];
+
+export type EvalRouteComparisonEstimateOptions = Omit<
+  CallOptions,
+  "idempotencyKey"
+> & { expectedGraphEpoch?: string };
+export type EvalRouteComparisonOptions = Omit<
+  EvalRouteComparisonEstimateOptions,
+  "retry" | "maxRetries"
+>;
+
+function routeComparisonCallOptions(
+  graphEpoch: string,
+  { expectedGraphEpoch, headers, ...opts }: EvalRouteComparisonEstimateOptions,
+) {
+  if (expectedGraphEpoch !== undefined && expectedGraphEpoch !== graphEpoch) {
+    throw new TypeError("expectedGraphEpoch must match request.graph_epoch");
+  }
+  return {
+    ...opts,
+    // A key does not make a comparison replay-safe, even as a custom header.
+    headers:
+      headers &&
+      Object.fromEntries(
+        Object.entries(headers).filter(
+          ([name]) => name.toLowerCase() !== "idempotency-key",
+        ),
+      ),
+    query:
+      expectedGraphEpoch !== undefined
+        ? { expected_graph_epoch: expectedGraphEpoch }
+        : undefined,
+  };
+}
+
 /** The options of {@link EvalExamplesNamespace.measurements}. */
 export interface EvalMeasurementsOptions extends CallOptions {
   /** The id of a measurement of the profile; optional when the profile declares one. */
@@ -601,6 +667,77 @@ export class EvalExamplesNamespace {
     private readonly client: LbbClient,
     private readonly requireCapability?: (capability: string) => Promise<void>,
   ) {}
+
+  /** Compare uploaded predictions. This does not verify model identity or authorize promotion. */
+  async classificationReport(
+    dataset: string,
+    options: EvalClassificationOptions,
+  ): Promise<EvalClassificationReport> {
+    await this.requireCapability?.("examples_classification_report_v1");
+    const {
+      release,
+      rootDigest,
+      graphEpoch,
+      task,
+      baselineSha256,
+      candidateSha256,
+      ...opts
+    } = options;
+    return this.client.request(
+      "GET",
+      "/v1/evals/examples/classification-report",
+      {
+        ...opts,
+        query: {
+          dataset,
+          release,
+          root_digest: rootDigest,
+          graph_epoch: graphEpoch,
+          task,
+          baseline_sha256: baselineSha256,
+          candidate_sha256: candidateSha256,
+        },
+      },
+    );
+  }
+
+  /** Estimate the frozen test split without calling a model or reserving spend. */
+  async routeComparisonEstimate(
+    request: EvalExamplesRouteComparisonEstimateRequest,
+    options: EvalRouteComparisonEstimateOptions = {},
+  ): Promise<EvalExamplesRouteComparisonEstimate> {
+    const opts = routeComparisonCallOptions(request.graph_epoch, options);
+    await this.requireCapability?.("examples_route_comparison_v1");
+    return this.client.request(
+      "POST",
+      "/v1/evals/examples/route-comparison/estimate",
+      {
+        ...opts,
+        body: request,
+        idempotencyKey: undefined,
+      },
+    );
+  }
+
+  /**
+   * Run the paid comparison with the estimate's digest and model pins. The SDK
+   * never retries: repeating the request can spend again. `stop_micro_usd`
+   * stops further dispatch; it is not a guaranteed ceiling on the final bill.
+   */
+  async routeComparison(
+    request: EvalExamplesRouteComparisonRequest,
+    options: EvalRouteComparisonOptions = {},
+  ): Promise<EvalExamplesRouteComparison> {
+    const opts = routeComparisonCallOptions(request.graph_epoch, options);
+    await this.requireCapability?.("examples_route_comparison_v1");
+    return this.client.request("POST", "/v1/evals/examples/route-comparison", {
+      ...opts,
+      body: request,
+      retry: false,
+      maxRetries: 0,
+      idempotencyKey: undefined,
+    });
+  }
 
   /**
    * Save up to 50 examples in one commit (`POST /v1/evals/examples`). A save
@@ -817,6 +954,27 @@ export class EvalExamplesNamespace {
         this.client.idempotencyKey("eval-examples.adjudicate"),
       body: request,
     });
+  }
+
+  /** Review one ordinary window (examples_import_guard_v1). Only plan.confirm() writes. */
+  previewOrdinaryImport(
+    request: EvalOrdinaryImportRequest,
+    opts: EvalOrdinaryImportOptions = {},
+  ) {
+    return previewOrdinaryImport(
+      this.client,
+      this.requireCapability,
+      request,
+      opts,
+    );
+  }
+
+  /** Preview fictional review items for a synthetic-origin text.route dataset. No model is called. */
+  previewSyntheticRoutes(
+    request: EvalSyntheticRoutesRequest,
+    opts: Pick<CallOptions, "idempotencyKey" | "signal"> = {},
+  ) {
+    return previewSyntheticRoutes(this.client, request, opts);
   }
 
   /**

@@ -6,6 +6,11 @@ import {
   LbbError,
   type FetchLike,
 } from "./client.js";
+import type {
+  EvalExamplesRouteComparisonEstimateRequest,
+  EvalExamplesRouteComparisonRequest,
+  EvalRouteComparisonOptions,
+} from "./index.js";
 
 interface Seen {
   method: string;
@@ -17,7 +22,7 @@ interface Seen {
 
 type Answer = { status?: number; body?: unknown };
 
-function client(answers: Answer[]) {
+function client(answers: (Answer | Error)[]) {
   const seen: Seen[] = [];
   const fetch: FetchLike = async (input, init) => {
     const url = new URL(input);
@@ -32,6 +37,7 @@ function client(answers: Answer[]) {
       headers: init?.headers ?? {},
     });
     const answer = answers.shift() ?? { body: {} };
+    if (answer instanceof Error) throw answer;
     const status = answer.status ?? 200;
     return {
       ok: status >= 200 && status < 300,
@@ -394,6 +400,213 @@ test("a refused save keeps the code and the reasons of the server", async () => 
 });
 
 const CAPABLE = { body: { capabilities: ["evals_measurements_v1"] } };
+
+test("classificationReport keeps graph scope and decimal pins, never retries a refusal as an empty result", async () => {
+  const options = {
+    release: "rel_" + "a".repeat(24),
+    rootDigest: "blake3:" + "a".repeat(64),
+    graphEpoch: "18446744073709551615",
+    task: "route",
+    baselineSha256: "a".repeat(64),
+    candidateSha256: "b".repeat(64),
+  };
+  const { client: lbb, seen } = client([
+    { body: { capabilities: ["examples_classification_report_v1"] } },
+    {
+      body: {
+        ci_low: null,
+        attribution: "unverified",
+        promotion_eligible: false,
+      },
+    },
+    { status: 403, body: { error: { code: "forbidden", message: "denied" } } },
+  ]);
+  const report = await lbb.evals.examples.classificationReport(DS, options);
+  assert.equal(report.promotion_eligible, false);
+  assert.equal(report.ci_low, null);
+  assert.equal(seen[1]?.method, "GET");
+  assert.equal(seen[1]?.path, "/v1/evals/examples/classification-report");
+  assert.equal(seen[1]?.body, undefined);
+  assert.deepEqual(Object.fromEntries(seen[1]!.query), {
+    graph: "plans",
+    dataset: DS,
+    release: options.release,
+    root_digest: options.rootDigest,
+    graph_epoch: options.graphEpoch,
+    task: options.task,
+    baseline_sha256: options.baselineSha256,
+    candidate_sha256: options.candidateSha256,
+  });
+  await assert.rejects(
+    lbb.evals.examples.classificationReport(DS, options),
+    (e: unknown) => e instanceof LbbError && e.status === 403,
+  );
+  const old = client([CAPABLE]);
+  await assert.rejects(
+    old.client.evals.examples.classificationReport(DS, options),
+    /examples_classification_report_v1/,
+  );
+  assert.equal(old.seen.length, 1);
+});
+
+const ROUTE_CAPABILITY = "examples_route_comparison_v1";
+const ROUTE_CAPABLE = { body: { capabilities: [ROUTE_CAPABILITY] } };
+const frozenSplit = {
+  dataset: DS,
+  release: "rel_" + "a".repeat(24),
+  root_digest: "blake3:" + "a".repeat(64),
+  graph_epoch: "18446744073709551615",
+};
+const estimateRequest: EvalExamplesRouteComparisonEstimateRequest = {
+  ...frozenSplit,
+  model: "local-route",
+};
+const paidRequest: EvalExamplesRouteComparisonRequest = {
+  ...frozenSplit,
+  expected_estimate_digest: "b".repeat(64),
+  expected_jev: { provider: "typesafe", model: "jev-latest" },
+  pins: {
+    model: estimateRequest.model,
+    adapter_sha256: "c".repeat(64),
+    base_sha256: "d".repeat(64),
+    config_sha256: "e".repeat(64),
+  },
+  stop_micro_usd: 1000,
+};
+
+// JavaScript callers (or casts) can supply options excluded from the TS API.
+const unsafePaidOptions = {
+  expectedGraphEpoch: frozenSplit.graph_epoch,
+  idempotencyKey: "must-not-be-sent",
+  headers: { "Idempotency-Key": "also-not-sent", "x-trace-id": "trace" },
+  retry: true,
+  maxRetries: 3,
+} as EvalRouteComparisonOptions;
+
+test("route comparison estimate and paid dispatch send exact frozen pins without an idempotency key", async () => {
+  const estimate = { estimate_digest: paidRequest.expected_estimate_digest };
+  const report = { spend: { actual_micro_usd: 721 }, diagnostic_only: true };
+  const { client: lbb, seen } = client([
+    ROUTE_CAPABLE,
+    { body: estimate },
+    { body: report },
+  ]);
+  assert.deepEqual(
+    await lbb.evals.examples.routeComparisonEstimate(
+      estimateRequest,
+      unsafePaidOptions,
+    ),
+    estimate,
+  );
+  assert.deepEqual(
+    await lbb.evals.examples.routeComparison(paidRequest, unsafePaidOptions),
+    report,
+  );
+  assert.deepEqual(
+    seen.map(({ method, path }) => [method, path]),
+    [
+      ["GET", "/version"],
+      ["POST", "/v1/evals/examples/route-comparison/estimate"],
+      ["POST", "/v1/evals/examples/route-comparison"],
+    ],
+  );
+  assert.deepEqual(seen[1]?.body, estimateRequest);
+  assert.deepEqual(seen[2]?.body, paidRequest);
+  for (const { query, headers } of seen.slice(1)) {
+    assert.deepEqual(Object.fromEntries(query), {
+      graph: "plans",
+      expected_graph_epoch: frozenSplit.graph_epoch,
+    });
+    assert.ok(
+      !Object.keys(headers).some(
+        (name) => name.toLowerCase() === "idempotency-key",
+      ),
+    );
+    assert.equal(headers["x-trace-id"], "trace");
+  }
+});
+
+test("both frozen comparison calls require examples_route_comparison_v1 before dispatch", async () => {
+  const { client: lbb, seen } = client([CAPABLE]);
+  const missingCapability = (error: unknown) =>
+    error instanceof LbbCapabilityError &&
+    error.capability === ROUTE_CAPABILITY;
+  await assert.rejects(
+    lbb.evals.examples.routeComparisonEstimate(estimateRequest),
+    missingCapability,
+  );
+  await assert.rejects(
+    lbb.evals.examples.routeComparison(paidRequest),
+    missingCapability,
+  );
+  assert.deepEqual(
+    seen.map(({ path }) => path),
+    ["/version"],
+  );
+});
+
+test("a conflicting route comparison epoch is rejected before any HTTP request", async () => {
+  const { client: lbb, seen } = client([ROUTE_CAPABLE]);
+  const options = { expectedGraphEpoch: "2" };
+  const mismatch = {
+    name: "TypeError",
+    message: /expectedGraphEpoch.*graph_epoch/,
+  };
+  await assert.rejects(
+    lbb.evals.examples.routeComparisonEstimate(estimateRequest, options),
+    mismatch,
+  );
+  await assert.rejects(
+    lbb.evals.examples.routeComparison(paidRequest, options),
+    mismatch,
+  );
+  assert.equal(seen.length, 0);
+});
+
+test("routeComparison never retries paid dispatch after a 503 or a lost response", async () => {
+  const { client: lbb, seen } = client([
+    ROUTE_CAPABLE,
+    {
+      status: 503,
+      body: { error: { code: "unavailable", message: "unavailable" } },
+    },
+    new Error("connection reset"),
+  ]);
+  await assert.rejects(
+    lbb.evals.examples.routeComparison(paidRequest, unsafePaidOptions),
+    (e: unknown) => e instanceof LbbError && e.status === 503,
+  );
+  assert.equal(seen.length, 2);
+  await assert.rejects(
+    lbb.evals.examples.routeComparison(paidRequest, unsafePaidOptions),
+    /connection reset/,
+  );
+  assert.equal(seen.length, 3);
+});
+
+test("routeComparison preserves the server's 409 when the estimate changes", async () => {
+  const { client: lbb, seen } = client([
+    ROUTE_CAPABLE,
+    {
+      status: 409,
+      body: {
+        error: {
+          code: "route_comparison_estimate_changed",
+          message: "estimate changed",
+        },
+      },
+    },
+  ]);
+  await assert.rejects(
+    lbb.evals.examples.routeComparison(paidRequest),
+    (e: unknown) =>
+      e instanceof LbbError &&
+      e.status === 409 &&
+      e.code === "route_comparison_estimate_changed",
+  );
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1]?.query.has("expected_graph_epoch"), false);
+});
 
 function measurementPage(over: Record<string, unknown> = {}) {
   return {
