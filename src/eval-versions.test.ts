@@ -2,8 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   LbbClient,
+  LbbCapabilityError,
   LbbError,
   redactUploadUrl,
+  type EvalExamplesImportSource,
+  type EvalOrdinaryImportRequest,
+  type EvalSyntheticRoutesImported,
   type FetchLike,
 } from "./index.js";
 import type {
@@ -730,6 +734,408 @@ test("an import of a large source takes a window and answers where the next one 
   assert.equal(done.counts.skipped, 1);
   assert.equal(done.next_offset, 2);
   assert.deepEqual(done.problems, ["entry ../x.png leaves the archive"]);
+});
+
+const guardCapability = {
+  body: { capabilities: ["examples_import_guard_v1"] },
+};
+const guard = {
+  mode: "confirm",
+  source_digest: "a".repeat(64),
+  expected_preview_digest: "b".repeat(64),
+  revisions: [null, "rev_2"],
+};
+function ordinary(
+  source: EvalExamplesImportSource,
+  dry_run: boolean,
+  next_offset?: number,
+) {
+  return {
+    object: "example_import",
+    id: "imp_1",
+    dataset: DS,
+    dry_run,
+    state: dry_run ? "dry_run" : "done",
+    source: { files: [], file: null, dataset: null, ...source },
+    mapping: { as: "gold" },
+    counts: {
+      read: 2,
+      total: source.kind === "files" ? 2 : 52,
+      created: 1,
+      updated: 1,
+      unchanged: 0,
+      files_stored: 0,
+      dropped_annotations: 0,
+      skipped: next_offset ? 48 : 0,
+    },
+    ...(dry_run ? { guard } : {}),
+    next_offset,
+  };
+}
+
+test("ordinary approval binds request and ordered guard before mutation, including across windows", async () => {
+  const source = {
+    kind: "coco" as const,
+    file: SHA,
+    files: ["image-a", "image-b"],
+  };
+  const mapping = { key: { from: "name" }, labels: { source: "target" } };
+  const first = {
+    dataset: DS,
+    source: { ...structuredClone(source), limit: 50 },
+    mapping: structuredClone(mapping),
+    via: "mcp" as const,
+  };
+  const second = { ...first, source: { ...first.source, offset: 50 } };
+  const secondGuard = {
+    ...guard,
+    revisions: ["rev_3", null],
+    expected_preview_digest: "c".repeat(64),
+  };
+  const { client: lbb, seen } = client([
+    guardCapability,
+    { body: ordinary(first.source, true, 50) },
+    { body: ordinary(first.source, false, 50) },
+    { body: ordinary(first.source, false, 50) },
+    { body: { ...ordinary(second.source, true), guard: secondGuard } },
+    { body: ordinary(second.source, false) },
+  ]);
+  const pending = lbb.evals.examples.previewOrdinaryImport({
+    dataset: DS,
+    source,
+    mapping,
+    via: "mcp",
+  });
+  // Even the capability read must not open a mutation race.
+  source.files.reverse();
+  mapping.key.from = "changed";
+  const plan = await pending;
+  assert.deepEqual(
+    seen.map((r) => [r.method, r.path]),
+    [
+      ["GET", "/version"],
+      ["POST", "/v1/evals/examples/import"],
+    ],
+  );
+  assert.deepEqual(seen[1]?.body, {
+    ...first,
+    dry_run: true,
+    guard: { mode: "preview" },
+  });
+  plan.preview.guard.revisions.reverse();
+  plan.preview.guard.source_digest = "f".repeat(64);
+  plan.preview.guard.expected_preview_digest = "0".repeat(64);
+  plan.preview.source.files?.reverse();
+  plan.preview.next_offset = 7;
+  assert.equal((await plan.confirm()).state, "done");
+  await plan.confirm(); // replay exactly, never a new preview
+  for (const r of seen.slice(2))
+    assert.deepEqual(r.body, { ...first, dry_run: false, guard });
+  const following = await plan.previewNext();
+  assert.ok(following);
+  assert.deepEqual(seen[4]?.body, {
+    ...second,
+    dry_run: true,
+    guard: { mode: "preview", expected_source_digest: guard.source_digest },
+  });
+  assert.equal(await following.previewNext(), null);
+  assert.equal(seen.length, 5);
+  await following.confirm();
+  assert.deepEqual(seen[5]?.body, {
+    ...second,
+    dry_run: false,
+    guard: secondGuard,
+  });
+  assert.ok(plan.idempotencyKey);
+  for (const r of seen.slice(1)) {
+    assert.equal(r.headers["idempotency-key"], plan.idempotencyKey);
+    assert.equal(r.query.get("graph"), "plans");
+  }
+});
+
+test("files stay unpaginated; no new preview or legacy fallback on capability refusal or conflict", async () => {
+  const source = { kind: "files" as const, files: ["a", "b"] };
+  const request = { dataset: DS, source };
+  const old = client([{ body: { capabilities: ["examples_import_v1"] } }]);
+  await assert.rejects(
+    old.client.evals.examples.previewOrdinaryImport(request),
+    (e) =>
+      e instanceof LbbCapabilityError &&
+      e.capability === "examples_import_guard_v1",
+  );
+  assert.deepEqual(
+    old.seen.map((r) => r.method),
+    ["GET"],
+  );
+  const { client: lbb, seen } = client([
+    guardCapability,
+    { body: ordinary(source, true) },
+    {
+      status: 409,
+      body: { error: { code: "import_preview_changed", message: "changed" } },
+    },
+  ]);
+  const opts = { idempotencyKey: "explicit" };
+  const plan = await lbb.evals.examples.previewOrdinaryImport(request, opts);
+  opts.idempotencyKey = "other";
+  source.files.reverse();
+  assert.equal(await plan.previewNext(), null);
+  await assert.rejects(
+    plan.confirm(),
+    (e) => e instanceof LbbError && e.code === "import_preview_changed",
+  );
+  assert.deepEqual(
+    seen.slice(1).map((r) => r.body?.dry_run),
+    [true, false],
+  );
+  for (const r of seen.slice(1)) {
+    assert.equal(r.headers["idempotency-key"], "explicit");
+    assert.deepEqual(r.body?.source, { kind: "files", files: ["a", "b"] });
+  }
+});
+
+test("invalid ordinary inputs do not even read capabilities", async () => {
+  const { client: lbb, seen } = client([]);
+  for (const source of [
+    { kind: "files", files: Array(51).fill(SHA) },
+    { kind: "files", offset: 0, files: [SHA] },
+    { kind: "files", limit: 1, files: [SHA] },
+    { kind: "jsonl", file: SHA, limit: 51 },
+    { kind: "dataset", dataset: DS, offset: 2 },
+    { kind: "archive", offset: -1 },
+    { kind: "unknown" },
+    { kind: "synthetic_routes" },
+    { kind: "reviews" },
+  ]) {
+    await assert.rejects(
+      lbb.evals.examples.previewOrdinaryImport(
+        { dataset: DS, source } as EvalOrdinaryImportRequest,
+        { idempotencyKey: "k" },
+      ),
+    );
+  }
+  for (const opts of [
+    { idempotencyKey: " " },
+    { expectedSourceDigest: "A".repeat(64) },
+  ])
+    await assert.rejects(
+      lbb.evals.examples.previewOrdinaryImport(
+        { dataset: DS, source: { kind: "archive", file: SHA } },
+        opts,
+      ),
+    );
+  assert.equal(seen.length, 0);
+});
+
+test("a valid guard for more rows than requested cannot be approved", async () => {
+  const source = { kind: "jsonl" as const, file: SHA, limit: 1 };
+  const { client: lbb, seen } = client([
+    guardCapability,
+    { body: ordinary(source, true) },
+  ]);
+  await assert.rejects(
+    lbb.evals.examples.previewOrdinaryImport({ dataset: DS, source }),
+    /confirmation guard/,
+  );
+  assert.deepEqual(
+    seen.slice(1).map((r) => r.body?.dry_run),
+    [true],
+  );
+});
+
+test("ordinary confirmation requires the complete valid guard for the requested window", async () => {
+  const source = {
+    kind: "dataset" as const,
+    dataset: "source",
+    offset: 50,
+    limit: 2,
+  };
+  const base = ordinary(source, true);
+  for (const override of [
+    { guard: undefined },
+    { guard: null },
+    { guard: { mode: "preview" } },
+    { guard: { ...guard, source_digest: undefined } },
+    { guard: { ...guard, expected_preview_digest: "a".repeat(64) + "\n" } },
+    { guard: { ...guard, revisions: [false, null] } },
+    { guard: { ...guard, revisions: [null] } },
+    { guard: { ...guard, revisions: Array(51).fill(null) } },
+    { guard: { ...guard, source_digest: "d".repeat(64) } },
+    { dataset: "other" },
+    { dry_run: false },
+    { source: { ...source, offset: 0 } },
+    { next_offset: 50 },
+  ]) {
+    const { client: lbb, seen } = client([
+      guardCapability,
+      { body: { ...base, ...override } },
+    ]);
+    await assert.rejects(
+      lbb.evals.examples.previewOrdinaryImport(
+        { dataset: DS, source },
+        {
+          idempotencyKey: "original",
+          expectedSourceDigest: guard.source_digest,
+        },
+      ),
+      /ordinary import/,
+    );
+    assert.deepEqual(seen[1]?.body?.guard, {
+      mode: "preview",
+      expected_source_digest: guard.source_digest,
+    });
+    assert.deepEqual(
+      seen.map((r) => r.method),
+      ["GET", "POST"],
+    );
+    assert.equal(seen[1]?.body?.dry_run, true);
+  }
+});
+
+const routesAnswer: EvalSyntheticRoutesImported = {
+  object: "example_import",
+  id: "imp_routes",
+  dataset: DS,
+  dry_run: true,
+  state: "dry_run",
+  source: { kind: "synthetic_routes", seed: 0xffffffff, per_route: 8 },
+  mapping: {},
+  counts: { total: 48, read: 48, created: 48, updated: 0, unchanged: 0 },
+  generation: { recipe: "route/1", model_calls: 0, review_required: true },
+  sample: Array.from({ length: 6 }, (_, index) => ({
+    key: `scene-${index}`,
+    status: "todo",
+    independence: `scene-${index}`,
+    slots: [
+      { name: "state", text: "Fictional town" },
+      { name: "instructions", text: "Find the station" },
+    ],
+    annotations: [],
+  })),
+  rights: { origin: "synthetic", trainable_by_default: false },
+};
+
+test("synthetic routes send a seed, not examples, graph, labels or model input", async () => {
+  const done = { ...routesAnswer, state: "done", dry_run: false };
+  const { client: lbb, seen } = client([
+    { body: routesAnswer },
+    { body: done },
+    {
+      body: { ...done, counts: { ...done.counts, created: 0, unchanged: 48 } },
+    },
+  ]);
+  const plan = await lbb.evals.examples.previewSyntheticRoutes({
+    dataset: DS,
+    seed: 0xffffffff,
+    per_route: 8,
+    via: "mcp",
+  });
+  const body = { dataset: DS, source: routesAnswer.source, via: "mcp" };
+  assert.deepEqual(
+    seen.map((r) => r.body),
+    [{ ...body, dry_run: true }],
+  );
+  assert.equal(plan.preview.sample.length, 6);
+  assert.equal(plan.preview.sample[0]?.status, "todo");
+  assert.deepEqual(plan.preview.generation, routesAnswer.generation);
+  plan.preview.source.seed = 0;
+  assert.equal((await plan.confirm()).counts.created, 48);
+  assert.equal((await plan.confirm()).counts.unchanged, 48);
+  assert.deepEqual(
+    seen.slice(1).map((r) => r.body),
+    Array(2).fill({ ...body, dry_run: false }),
+  );
+  assert.ok(seen[0]?.headers["idempotency-key"]);
+  assert.equal(new Set(seen.map((r) => r.headers["idempotency-key"])).size, 1);
+});
+
+test("review imports refuse invalid bounds and the ordinary write path before any request", async () => {
+  const { client: lbb, seen } = client([]);
+  for (const [seed, per_route] of [
+    [-1, 1],
+    [2 ** 32, 1],
+    [1.5, 1],
+    [0, 0],
+    [1, 9],
+    [1, 1.5],
+  ]) {
+    await assert.rejects(
+      lbb.evals.examples.previewSyntheticRoutes({
+        dataset: DS,
+        seed,
+        per_route,
+      }),
+      RangeError,
+    );
+  }
+  for (const extra of [{ graph: "other" }, { labels: { pick: "gold" } }]) {
+    const request = { dataset: DS, seed: 7, per_route: 1, ...extra };
+    await assert.rejects(
+      lbb.evals.examples.previewSyntheticRoutes(request),
+      TypeError,
+    );
+  }
+  assert.deepEqual(
+    Object.getOwnPropertyNames(Object.getPrototypeOf(lbb.evals.examples))
+      .filter((name) => name.startsWith("preview"))
+      .sort(),
+    ["previewOrdinaryImport", "previewSyntheticRoutes"],
+  );
+  for (const kind of ["unknown", "synthetic_routes"] as const) {
+    await assert.rejects(
+      // @ts-expect-error Untyped clients must not send these via the ordinary write path either.
+      lbb.evals.examples.importExamples({ dataset: DS, source: { kind } }),
+      /unsupported ordinary import source/,
+    );
+  }
+  assert.deepEqual(seen, []);
+});
+
+test("a mismatched source echo never yields a confirmation", async () => {
+  const { client: lbb, seen } = client([{ body: routesAnswer }]);
+  await assert.rejects(
+    lbb.evals.examples.previewSyntheticRoutes({
+      dataset: DS,
+      seed: 1,
+      per_route: 8,
+    }),
+    /unexpected/,
+  );
+  assert.deepEqual(
+    seen.map((r) => r.body?.dry_run),
+    [true],
+  );
+});
+
+test("preview leaves the server gates and conflicts intact", async () => {
+  const refusal = (status: number, code: string) => ({
+    status,
+    body: {
+      error: { type: "invalid_request_error", code, message: "refused" },
+    },
+  });
+  const { client: lbb, seen } = client([
+    refusal(400, "import_source_unsupported"),
+    refusal(409, "examples_not_enabled"),
+    { body: routesAnswer },
+    refusal(409, "example_rev_mismatch"),
+  ]);
+  const preview = () =>
+    lbb.evals.examples.previewSyntheticRoutes({
+      dataset: DS,
+      seed: routesAnswer.source.seed,
+      per_route: routesAnswer.source.per_route,
+    });
+  const code = (expected: string) => (e: unknown) =>
+    e instanceof LbbError && e.code === expected;
+  await assert.rejects(preview(), code("import_source_unsupported"));
+  await assert.rejects(preview(), code("examples_not_enabled"));
+  const plan = await preview();
+  await assert.rejects(plan.confirm(), code("example_rev_mismatch"));
+  assert.deepEqual(
+    seen.map((r) => r.body?.dry_run),
+    [true, true, true, false],
+  );
 });
 
 test("an import source the server does not read is a 400 with its code", async () => {

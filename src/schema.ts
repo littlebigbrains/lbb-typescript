@@ -828,6 +828,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evals/examples/classification-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare two uploaded prediction Files on the entire frozen classify/1 test split. Requires authentication and current Evaluate permission. Pass each parameter once and no body. The two JSON arrays together must not exceed 4 MiB. Attribution is unverified. This report cannot authorize promotion. */
+        get: operations["get_v1_evals_examples_classification_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evals/examples/get": {
         parameters: {
             query?: never;
@@ -871,7 +888,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import a source into an examples dataset. `source.kind` is `files` (one example for each File, `files`), `archive` (an archive File of a batch upload, `.tar` or `.tar.zst`: each regular file becomes a File and an example), `dataset` (a boxes or values dataset, copied with stable ids; the original stays), `coco` (a COCO object detection File) or `jsonl` (one example a line); `query`, `workflow_runs` and `reviews` are 400 `import_source_unsupported`. `mapping` is one object: `key` (a source field, or `{from, strip_ext}`), `slots` (slot name to a source field or `file`), `labels` (source label to profile label; an unmapped label is listed and refused unless `drop_unmapped`), `group`, `independence`, `as` (`gold`). Every example is checked against the profile as a save checks it (400 `example_invalid`). With `dry_run` it answers the counts, a sample of three examples, the rights and the mapping it used, and writes nothing. Without it the examples are saved in batches of 50 (at most 500 in one import), idempotent under the `Idempotency-Key`. A source of an archive, a COCO File, a JSON Lines File or a dataset holds up to 5,000 examples: `source.offset` and `source.limit` (1 to 500) take a window of it in its own order, the answer's `counts.total` is the size of the source and its `next_offset` is the offset of the next window until the source is done. An entry the import cannot take (an image the graph has no File for) is counted in `counts.skipped` and named in `problems`. `via: "mcp"` records an agent's import and refuses its gold on an example that holds a `test` or `holdout` split (400 `example_invalid`, code `agent_write_on_held_out`). 409 `examples_not_enabled` */
+        /** Import a source into an examples dataset, dispatched on `source.kind`. Ordinary sources (`EvalExamplesImportRequest` -> `EvalExamplesImported`, optional `guard` for one reviewed window of at most 50 mapped items; without it the window is not preview-pinned): `files` (one example for each File, `files`), `archive` (an archive File of a batch upload, `.tar` or `.tar.zst`: each regular file becomes a File and an example), `dataset` (a boxes or values dataset, copied with stable ids; the original stays), `coco` (a COCO object detection File) or `jsonl` (one example a line); `query`, `workflow_runs` and `reviews` are 400 `import_source_unsupported`. `mapping` is one object: `key` (a source field, or `{from, strip_ext}`), `slots` (slot name to a source field or `file`), `labels` (source label to profile label; an unmapped label is listed and refused unless `drop_unmapped`), `group`, `independence`, `as` (`gold`). Every example is checked against the profile as a save checks it (400 `example_invalid`). With `dry_run` it answers the counts, a sample of three examples, the rights and the mapping it used, and writes nothing. Without it the examples are saved in batches of 50 (at most 500 in one import), idempotent under the `Idempotency-Key`. A source of an archive, a COCO File, a JSON Lines File or a dataset holds up to 5,000 examples: `source.offset` and `source.limit` (1 to 500) take a window of it in its own order, `counts.total` is the size of the source and `next_offset` is the offset of the next window until done. An entry the import cannot take (an image the graph has no File for) is counted in `counts.skipped` and named in `problems`. `via: "mcp"` records an agent's import, is create-only (409 `example_rev_mismatch` on a differing existing example) and refuses gold on an example holding a `test` or `holdout` split (400 `example_invalid`, code `agent_write_on_held_out`). Synthetic routing starter (`source.kind: "synthetic_routes"`, `EvalExamplesSyntheticRoutesImportRequest` -> `EvalExamplesSyntheticRoutesImported`): requires `LBB_EXAMPLES_DATASETS`, branch `main`, a conditional owned-write head, and a destination with `origin.kind: "synthetic"` and the unmodified `text.route` profile permitting `label` and `evaluate`. Takes `source.seed` (uint32), `source.per_route` (1 to 8, generating 6 to 48 unlabelled `todo` review items across the 6 Ask routes with 0 model calls), a required explicit `dry_run` boolean, optional empty `mapping: {}` only, and optional `via: "mcp"` (explicit `null` refused); not preview-pinned (no `preview_digest` or `expected_preview_digest`), create-only (409 `example_rev_mismatch` on a differing existing item). 409 `examples_not_enabled` when examples datasets are off for the environment */
         post: operations["post_v1_evals_examples_import"];
         delete?: never;
         options?: never;
@@ -890,6 +907,40 @@ export interface paths {
         put?: never;
         /** A rater's judgments of one example, in the rater's own scope with the stance `judgment`: raters never overwrite one another. Only for a dataset whose profile has `raters.count` of 2 or more. The rater is the caller, or `<caller>:<rater>` with `rater`. A rater judges an example once (409 `rater_twice`: another set of judgments, or more than one preference or abstention in one save; the same set again replays). With `raters.adjudication: majority`, the save adjudicates once `raters.count` raters have judged: an item gets gold when at least two raters agree and they are more than half of those who did not abstain. Judge models (`judge:…`, `model:…`) count only with `judges_count`. Takes `Idempotency-Key`. 409 `examples_not_enabled` */
         post: operations["post_v1_evals_examples_judgments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/examples/route-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the paid frozen route comparison (`examples_route_comparison_v1`). Send the estimate's exact `baseline` as `expected_jev`, `candidate` as `pins`, and `estimate_digest` as `expected_estimate_digest`. Set `stop_micro_usd` to stop further dispatch, not to cap the final Jev bill (`baseline_ceiling_verified: false`). GPU pod time is billed separately when `gpu_time_separate` is true. Scores are `diagnostic_only: true`, `qualifies: false`; no routing switch is made. Repeating a confirmed request can spend again. */
+        post: operations["post_v1_evals_examples_route_comparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/evals/examples/route-comparison/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate a frozen test split comparison between the configured Jev baseline and a trained route model (`examples_route_comparison_v1`). This read-only estimate makes no model calls, reserves nothing and creates no pod demand. The result is `diagnostic_only: true`, `qualifies: false`. Jev meters usage after the call (`baseline_ceiling_verified: false`); GPU pod time is billed separately when `gpu_time_separate` is true. */
+        post: operations["post_v1_evals_examples_route_comparison_estimate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9675,6 +9726,63 @@ export interface components {
             n: number;
             verdict: components["schemas"]["EvalBoxVerdictKind"];
         };
+        /** @description Aggregate scores for one submitted prediction File. Missing predictions count as failures. */
+        EvalClassificationArm: {
+            /** Format: double */
+            accuracy: number;
+            /** Format: double */
+            brier: number | null;
+            /**
+             * Format: int32
+             * @description Number of distributions used for calibration.
+             */
+            calibrated: number;
+            /** Format: double */
+            ece: number | null;
+            /** Format: int32 */
+            examples: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: double */
+            macro_f1: number;
+            /** Format: int32 */
+            predicted: number;
+            sha256: string;
+        };
+        /** @description Diagnostic comparison of two submitted Files, not verified evidence of model identity. */
+        EvalClassificationReport: {
+            /**
+             * Format: double
+             * @description Candidate accuracy minus baseline accuracy.
+             */
+            accuracy_delta: number;
+            /** @description Always unverified. */
+            attribution: string;
+            baseline: components["schemas"]["EvalClassificationArm"];
+            candidate: components["schemas"]["EvalClassificationArm"];
+            /** Format: double */
+            ci_high: number | null;
+            /**
+             * Format: double
+             * @description Both bounds are null when there are too few independent groups.
+             */
+            ci_low: number | null;
+            dataset: string;
+            graph_epoch: string;
+            /** Format: int32 */
+            groups: number;
+            /** @description Always example_classification_report. */
+            object: string;
+            params: string;
+            /** @description Always false. */
+            promotion_eligible: boolean;
+            release: string;
+            root_digest: string;
+            scorer: string;
+            /** @description Always test. */
+            split: string;
+            task: string;
+        };
         /** @description One box. `bbox` is `[x, y, width, height]` in pixels, as COCO has it. */
         EvalCocoAnnotation: {
             /** Format: double */
@@ -11196,12 +11304,18 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * @description Object type discriminator for examples import responses (`example_import`).
+         * @enum {string}
+         */
+        EvalExamplesImportObject: "example_import";
         /** @description `POST /v1/evals/examples/import`. */
         EvalExamplesImportRequest: {
             /** @description The examples dataset the examples go into. */
             dataset: string;
             /** @description Answer what would be imported, and write nothing. */
             dry_run?: boolean;
+            guard?: components["schemas"]["EvalImportGuard"];
             mapping?: components["schemas"]["EvalExamplesImportMapping"];
             source: components["schemas"]["EvalExamplesImportSource"];
             /**
@@ -11211,6 +11325,10 @@ export interface components {
              */
             via?: string | null;
         };
+        /** @description Request body for `POST /v1/evals/examples/import`, dispatched on `source.kind` before decoding. Ordinary imports (`EvalExamplesImportRequest`) take an optional nested `guard`, not a top-level `expected_preview_digest`. Synthetic routing starters (`EvalExamplesSyntheticRoutesImportRequest`, gated by `LBB_EXAMPLES_DATASETS` only) require an explicit `dry_run` boolean and take no `expected_preview_digest`. */
+        EvalExamplesImportRequestBody: components["schemas"]["EvalExamplesImportRequest"] | components["schemas"]["EvalExamplesSyntheticRoutesImportRequest"];
+        /** @description Response body for `POST /v1/evals/examples/import`: disjoint shapes matching `source.kind` (ordinary `EvalExamplesImported` or `EvalExamplesSyntheticRoutesImported` with deterministic `generation` metadata). */
+        EvalExamplesImportResponseBody: components["schemas"]["EvalExamplesImported"] | components["schemas"]["EvalExamplesSyntheticRoutesImported"];
         /** @description The rights the imported examples start with. */
         EvalExamplesImportRights: {
             /** @description The dataset's origin kind. */
@@ -11250,6 +11368,16 @@ export interface components {
             offset?: number | null;
         };
         /**
+         * @description `dry_run` when nothing was written, or `done` when the import completed.
+         * @enum {string}
+         */
+        EvalExamplesImportState: "dry_run" | "done";
+        /**
+         * @description Caller attribution tag (`mcp` when an agent imports through MCP tools).
+         * @enum {string}
+         */
+        EvalExamplesImportVia: "mcp";
+        /**
          * @description The answer to an import: the id, the counts, a sample of three examples, the
          *     rights the examples get and the mapping that was used.
          */
@@ -11257,6 +11385,7 @@ export interface components {
             counts: components["schemas"]["EvalExamplesImportCounts"];
             dataset: string;
             dry_run: boolean;
+            guard?: components["schemas"]["EvalImportGuard"];
             /**
              * @description `imp_` and 24 hex of the dataset and the Idempotency-Key (the request's
              *     own digest without one).
@@ -11336,6 +11465,101 @@ export interface components {
             profile_rev: number;
             queues: components["schemas"]["EvalExamplesQueues"];
         };
+        /** @description Diagnostic scores only. This response never qualifies a model or switches routing. */
+        EvalExamplesRouteComparison: {
+            baseline: components["schemas"]["ModelTrialModel"];
+            candidate: components["schemas"]["EvalExamplesRouteComparisonCandidatePins"];
+            dataset: string;
+            destination: string;
+            diagnostic_only: boolean;
+            graph_epoch: string;
+            metrics: Record<string, never>;
+            object: string;
+            processor: string | null;
+            qualifies: boolean;
+            release: string;
+            root_digest: string;
+            spend: components["schemas"]["EvalExamplesRouteComparisonSpend"];
+            /** Format: int64 */
+            test_rows: number;
+        };
+        /** @description The exact local route adapter, rather than a mutable display name. */
+        EvalExamplesRouteComparisonCandidatePins: {
+            adapter_sha256: string;
+            base_sha256: string;
+            config_sha256: string;
+            model: string;
+        };
+        EvalExamplesRouteComparisonEstimate: {
+            baseline: components["schemas"]["ModelTrialModel"];
+            candidate: components["schemas"]["EvalExamplesRouteComparisonCandidatePins"];
+            dataset: string;
+            /** @description `cell` or `gpu_pod`. */
+            destination: string;
+            diagnostic_only: boolean;
+            /** @description Confirm this digest to request a paid run; an estimate reserves nothing. */
+            estimate_digest: string;
+            graph_epoch: string;
+            object: string;
+            /** Format: int64 */
+            overlapping_test_rows: number;
+            processor: string | null;
+            qualifies: boolean;
+            release: string;
+            root_digest: string;
+            spend: components["schemas"]["EvalExamplesRouteComparisonEstimateSpend"];
+            /** Format: int64 */
+            suggested_stop_micro_usd: number;
+            /** Format: int64 */
+            test_rows: number;
+            /** Format: int64 */
+            verified_training_sources: number;
+        };
+        EvalExamplesRouteComparisonEstimateRequest: {
+            dataset: string;
+            /** @description Decimal u64 graph incarnation. */
+            graph_epoch: string;
+            model: string;
+            release: string;
+            root_digest: string;
+        };
+        EvalExamplesRouteComparisonEstimateSpend: {
+            /** @description Always false: the hosted processor meters input after the call. */
+            baseline_ceiling_verified: boolean;
+            /** Format: int64 */
+            baseline_estimated_micro_usd: number;
+            /** Format: int64 */
+            candidate_estimated_micro_usd: number;
+            /** Format: int64 */
+            candidate_per_call_micro_usd: number;
+            /** Format: int64 */
+            estimated_micro_usd: number;
+            gpu_time_separate: boolean;
+        };
+        EvalExamplesRouteComparisonRequest: {
+            dataset: string;
+            expected_estimate_digest: string;
+            expected_jev: components["schemas"]["ModelTrialModel"];
+            graph_epoch: string;
+            pins: components["schemas"]["EvalExamplesRouteComparisonCandidatePins"];
+            release: string;
+            root_digest: string;
+            /**
+             * Format: int64
+             * @description Stop further dispatch when headroom is insufficient; not a verified Jev ceiling.
+             */
+            stop_micro_usd: number;
+        };
+        EvalExamplesRouteComparisonSpend: {
+            /** Format: int64 */
+            actual_micro_usd: number;
+            baseline_ceiling_verified: boolean;
+            /** Format: int64 */
+            estimated_micro_usd: number;
+            gpu_time_separate: boolean;
+            /** Format: int64 */
+            stop_micro_usd: number;
+        };
         /** @description `POST /v1/evals/examples`: save up to 50 examples in one commit. */
         EvalExamplesSaveRequest: {
             /**
@@ -11367,6 +11591,70 @@ export interface components {
             object: string;
             results: components["schemas"]["EvalExampleSaved"][];
         };
+        /** @description Generation metadata proving the batch is deterministic, made zero model calls, and requires human review. */
+        EvalExamplesSyntheticRoutesGeneration: {
+            /**
+             * Format: int64
+             * @description Always `0`: generated deterministically with no model calls.
+             */
+            model_calls: number;
+            recipe: components["schemas"]["EvalExamplesSyntheticRoutesRecipe"];
+            /** @description Always `true`: generated items start as unlabelled `todo` items requiring human review. */
+            review_required: boolean;
+        };
+        /**
+         * @description Discriminator selecting deterministic synthetic routing question generation (`synthetic_routes`). Requires `LBB_EXAMPLES_DATASETS`.
+         * @enum {string}
+         */
+        EvalExamplesSyntheticRoutesImportKind: "synthetic_routes";
+        /** @description Empty object `{}` only. `synthetic_routes` accepts no field or label mapping (non-empty objects and `null` return 400). */
+        EvalExamplesSyntheticRoutesImportMapping: Record<string, never>;
+        /** @description Deterministic synthetic routing starter request (`source.kind: "synthetic_routes"`) on `POST /v1/evals/examples/import`. Gated by `LBB_EXAMPLES_DATASETS`. Requires branch `main`, a conditional owned-write head, and a destination dataset with `origin.kind: "synthetic"` and the unmodified `text.route` template profile permitting internal `label` and `evaluate` actions. `dry_run` is required (never inferred). Not preview-pinned: does not accept `expected_preview_digest` and returns no `preview_digest`; confirmation is create-only (409 `example_rev_mismatch` if any existing item differs). */
+        EvalExamplesSyntheticRoutesImportRequest: {
+            /** @description Destination examples dataset id (`ds_…`) created with `template: "text.route"` and `origin: {"kind": "synthetic"}`. */
+            dataset: string;
+            /** @description Required explicit flag: `true` previews without writing; `false` creates the batch in one conditional owned-write commit. Omitting `dry_run` or sending `null` returns 400. */
+            dry_run: boolean;
+            mapping?: components["schemas"]["EvalExamplesSyntheticRoutesImportMapping"];
+            source: components["schemas"]["EvalExamplesSyntheticRoutesImportSource"];
+            /** @description Optional attribution tag (`mcp`). Explicit `null` or any other value returns 400. */
+            via?: components["schemas"]["EvalExamplesImportVia"];
+        };
+        /** @description Deterministic starter recipe for the six Ask routes about a fictional graph. Reads no customer text, File, or model call. */
+        EvalExamplesSyntheticRoutesImportSource: {
+            kind: components["schemas"]["EvalExamplesSyntheticRoutesImportKind"];
+            /**
+             * Format: int32
+             * @description Questions generated per route across the 6 Ask routes: 1 to 8 (6 to 48 unlabelled `todo` items in one batch).
+             */
+            per_route: number;
+            /**
+             * Format: int64
+             * @description Unsigned 32-bit seed selecting the deterministic question batch.
+             */
+            seed: number;
+        };
+        /** @description Response for a deterministic synthetic routing starter import (`source.kind: "synthetic_routes"`). Returns up to six unlabelled `todo` sample items, full `EvalExamplesImportCounts`, destination rights, and `generation` metadata; returns no `preview_digest`. */
+        EvalExamplesSyntheticRoutesImported: {
+            counts: components["schemas"]["EvalExamplesImportCounts"];
+            dataset: string;
+            dry_run: boolean;
+            generation: components["schemas"]["EvalExamplesSyntheticRoutesGeneration"];
+            /** @description `imp_` and 24 hex characters derived from `route/1`, the dataset id, and `source`. */
+            id: string;
+            mapping: components["schemas"]["EvalExamplesSyntheticRoutesImportMapping"];
+            object: components["schemas"]["EvalExamplesImportObject"];
+            rights: components["schemas"]["EvalExamplesImportRights"];
+            /** @description Up to six unlabelled `todo` review items (`state` and `instructions` slots, opaque hashed `key` and `independence`, no annotations or split). */
+            sample: components["schemas"]["EvalExampleWrite"][];
+            source: components["schemas"]["EvalExamplesSyntheticRoutesImportSource"];
+            state: components["schemas"]["EvalExamplesImportState"];
+        };
+        /**
+         * @description Deterministic synthetic routing recipe identifier (`route/1`).
+         * @enum {string}
+         */
+        EvalExamplesSyntheticRoutesRecipe: "route/1";
         /**
          * @description One value of an item: a value a correct run writes, or, in `leave_out`,
          *     one it must not write.
@@ -11927,6 +12215,20 @@ export interface components {
             known: number;
             /** Format: int32 */
             unknown: number;
+        };
+        /** @description With examples_import_guard_v1, send mode preview and dry_run true for up to 50 mapped rows. For dry_run false echo the returned confirm guard unchanged with the same Idempotency-Key, caller and inputs. Ordered revisions pin existing rows or absence (null). Approve each window separately. At nonzero offsets pass the first source_digest as guard.expected_source_digest on preview. A changed source returns 409 import_preview_changed. Guarded JSONL permits 500 distinct File references; paginated guarded COCO needs source.files covering all image basenames. Omit guard for legacy imports; null is invalid. */
+        EvalImportGuard: {
+            /** @description 64 lowercase hex characters from a previous window; required at a nonzero offset. */
+            expected_source_digest?: string | null;
+            /** @enum {string} */
+            mode: "preview";
+        } | {
+            expected_preview_digest: string;
+            /** @enum {string} */
+            mode: "confirm";
+            revisions: (string | null)[];
+            /** @description 64 lowercase hex characters identifying the whole ordered source, independent of the window. */
+            source_digest: string;
         };
         /** @description An item an import refuses. */
         EvalImportIssue: {
@@ -40467,6 +40769,163 @@ export interface operations {
             };
         };
     };
+    get_v1_evals_examples_classification_report: {
+        parameters: {
+            query: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description Optional decimal u64 graph incarnation from /v1/workflows/scope. A changed incarnation returns 409 graph_epoch_changed; a graph missing at admission returns 404. Synchronous writes and CAS retries cannot mutate a replacement incarnation; detached jobs are outside this precondition. */
+                expected_graph_epoch?: string;
+                /** @description examples dataset id */
+                dataset: string;
+                /** @description frozen version id */
+                release: string;
+                /** @description exact release digest including blake3: prefix */
+                root_digest: string;
+                /** @description decimal graph incarnation */
+                graph_epoch: string;
+                /** @description classify/1 task id */
+                task: string;
+                /** @description baseline File SHA-256, lower-case hex */
+                baseline_sha256: string;
+                /** @description candidate File SHA-256, lower-case hex */
+                candidate_sha256: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalClassificationReport"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_v1_evals_examples_get: {
         parameters: {
             query?: {
@@ -40787,7 +41246,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EvalExamplesImportRequest"];
+                "application/json": components["schemas"]["EvalExamplesImportRequestBody"];
             };
         };
         responses: {
@@ -40801,10 +41260,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EvalExamplesImported"];
+                    "application/json": components["schemas"]["EvalExamplesImportResponseBody"];
                 };
             };
-            /** @description Bad request */
+            /** @description Bad request: invalid body, profile or mapping (`invalid_request`, `example_invalid`, `agent_write_on_held_out`), unsupported source (`import_source_unsupported`: `query`, `workflow_runs`, or `reviews`), unknown fields, or an omitted `dry_run`, non-empty `mapping`, or `null` `via` on `synthetic_routes`. */
             400: {
                 headers: {
                     /** @description API contract version used for the response */
@@ -40856,7 +41315,7 @@ export interface operations {
                     "application/json": components["schemas"]["LbbErrorEnvelope"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict: `examples_not_enabled` when examples datasets (`LBB_EXAMPLES_DATASETS`) are disabled for the environment; `import_preview_changed` when a guarded ordinary import no longer matches the reviewed window or destination (preview again with a fresh key; child Files can already exist after a late conflict); `example_rev_mismatch` when a create-only import (`synthetic_routes` or an ordinary import with `via: "mcp"`) meets an existing example whose state differs; `idempotency_conflict` when `Idempotency-Key` was already bound to another request; or `conflict` on a concurrent graph head, epoch, or profile-revision change. */
             409: {
                 headers: {
                     /** @description API contract version used for the response */
@@ -41017,6 +41476,300 @@ export interface operations {
                 };
             };
             /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_examples_route_comparison: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description Optional decimal u64 graph incarnation. It must match graph_epoch in the request body (400 on disagreement). */
+                expected_graph_epoch?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalExamplesRouteComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalExamplesRouteComparison"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description An authenticated graph is required, including in single mode. */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description `examples_not_enabled` when examples datasets are off; `route_comparison_estimate_changed` when the digest or pins differ. Review a new estimate before running. */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit or model spending threshold exceeded (`model_budget_exceeded`). */
+            429: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_v1_evals_examples_route_comparison_estimate: {
+        parameters: {
+            query?: {
+                /** @description Graph name (default `main`) */
+                graph?: string;
+                /** @description Optional managed-environment slug. The bearer and hosted endpoint must authorize the same environment. Environment API keys already select it; account session tokens may need it. In single mode the configured environment applies. */
+                environment?: string;
+                /**
+                 * @deprecated
+                 * @description Deprecated alias of environment. If both selectors are supplied their values must be equal; disagreement returns 400 before work starts.
+                 */
+                stack?: string;
+                /** @description Optional decimal u64 graph incarnation. It must match graph_epoch in the request body (400 on disagreement). */
+                expected_graph_epoch?: string;
+            };
+            header?: {
+                /** @description API contract version to pin: `2026-10-27` for this contract. A date before `2026-10-21` keeps the earlier workflow-list shapes; no header gets the current contract. Status/demo query version, not this header, selects their explicit legacy compatibility. */
+                "Lbb-Version"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalExamplesRouteComparisonEstimateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalExamplesRouteComparisonEstimate"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description An authenticated graph is required, including in single mode. */
+            401: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description `examples_not_enabled` when examples datasets are off. */
+            409: {
+                headers: {
+                    /** @description API contract version used for the response */
+                    "Lbb-Version"?: string;
+                    /** @description Request correlation id */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbbErrorEnvelope"];
+                };
+            };
+            /** @description Rate limit or model spending threshold exceeded (`model_budget_exceeded`). */
             429: {
                 headers: {
                     /** @description API contract version used for the response */

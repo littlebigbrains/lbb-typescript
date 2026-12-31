@@ -80,16 +80,19 @@ export function requestUploadUrl(
 
 // ---- import ----------------------------------------------------------------
 
+const ordinaryImportKinds = [
+  "files",
+  "archive",
+  "dataset",
+  "coco",
+  "jsonl",
+  "query",
+  "workflow_runs",
+  "reviews",
+] as const;
+
 /** Where the items of an import come from. */
-export type EvalExamplesImportKind =
-  | "files"
-  | "archive"
-  | "dataset"
-  | "coco"
-  | "jsonl"
-  | "query"
-  | "workflow_runs"
-  | "reviews";
+export type EvalExamplesImportKind = (typeof ordinaryImportKinds)[number];
 
 /**
  * The source of an import. `files`: the SHA-256 of each File (at most 500), one
@@ -193,7 +196,7 @@ export interface EvalExamplesImportCounts {
 export interface EvalExamplesImportRights {
   /** The dataset's origin kind. */
   origin: string;
-  /** `true` unless a "do not train" mark on the dataset or a File says otherwise. */
+  /** The window's default policy decision; not training readiness or a processor grant. */
   trainable_by_default: boolean;
 }
 
@@ -229,15 +232,104 @@ export interface EvalExamplesImported {
 }
 
 /** The request of `client.evals.examples.importExamples`; the route's literal lives here, in the module of the intake routes. */
-export function requestImport(
+export async function requestImport(
   client: LbbClient,
   request: EvalExamplesImportRequest,
   opts: CallOptions = {},
 ): Promise<EvalExamplesImported> {
+  // The type alone cannot keep an unknown source off the ordinary write path in JS.
+  if (!ordinaryImportKinds.includes(request.source.kind)) {
+    throw new TypeError(
+      "unsupported ordinary import source; use previewSyntheticRoutes for synthetic routes",
+    );
+  }
   return client.request("POST", "/v1/evals/examples/import", {
     ...opts,
     idempotencyKey:
       opts.idempotencyKey ?? client.idempotencyKey("eval-examples.import"),
     body: request,
   });
+}
+
+/** A successful dry run. Only calling confirm() writes, on this client with the same key. */
+export interface EvalImportPreview<T> {
+  readonly preview: T;
+  confirm(): Promise<T>;
+}
+
+export interface EvalSyntheticRoutesRequest {
+  dataset: string;
+  seed: number;
+  per_route: number;
+  via?: "mcp";
+}
+
+export interface EvalSyntheticRoutesImported {
+  object: "example_import";
+  id: string;
+  dataset: string;
+  dry_run: boolean;
+  state: "dry_run" | "done";
+  counts: {
+    total: number;
+    read: number;
+    created: number;
+    updated: 0;
+    unchanged: number;
+  };
+  rights: EvalExamplesImportRights;
+  source: { kind: "synthetic_routes"; seed: number; per_route: number };
+  mapping: Record<string, never>;
+  /** Up to six todo examples for review, not labels. */
+  sample: EvalExampleWrite[];
+  generation: { recipe: "route/1"; model_calls: 0; review_required: true };
+}
+
+export async function previewSyntheticRoutes(
+  client: LbbClient,
+  request: EvalSyntheticRoutesRequest,
+  opts: Pick<CallOptions, "idempotencyKey" | "signal">,
+): Promise<EvalImportPreview<EvalSyntheticRoutesImported>> {
+  if (
+    Object.keys(request).some(
+      (k) => !["dataset", "seed", "per_route", "via"].includes(k),
+    )
+  ) {
+    throw new TypeError(
+      "synthetic routes accept only dataset, seed, per_route and via",
+    );
+  }
+  const { dataset, seed, per_route, via } = request;
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff)
+    throw new RangeError("seed must be uint32");
+  if (!Number.isInteger(per_route) || per_route < 1 || per_route > 8)
+    throw new RangeError("per_route must be 1–8");
+  const source = { kind: "synthetic_routes" as const, seed, per_route };
+  const {
+    idempotencyKey = client.idempotencyKey("eval-examples.import"),
+    signal,
+  } = opts;
+  if (!idempotencyKey.trim())
+    throw new TypeError("idempotencyKey must not be blank");
+
+  const send = async (dry: boolean): Promise<EvalSyntheticRoutesImported> => {
+    const answer = await client.request<EvalSyntheticRoutesImported>(
+      "POST",
+      "/v1/evals/examples/import",
+      { body: { dataset, source, via, dry_run: dry }, idempotencyKey, signal },
+    );
+    if (
+      answer.object !== "example_import" ||
+      answer.dataset !== dataset ||
+      answer.source?.kind !== source.kind ||
+      answer.source.seed !== seed ||
+      answer.source.per_route !== per_route ||
+      answer.dry_run !== dry ||
+      answer.state !== (dry ? "dry_run" : "done")
+    ) {
+      throw new TypeError("unexpected examples import response");
+    }
+    return answer;
+  };
+  return { preview: await send(true), confirm: () => send(false) };
 }
